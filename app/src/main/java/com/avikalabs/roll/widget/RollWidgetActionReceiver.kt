@@ -3,7 +3,6 @@ package com.avikalabs.roll.widget
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.avikalabs.roll.MainActivity
 import com.avikalabs.roll.data.model.WallpaperTarget
 import com.avikalabs.roll.data.repository.RollRepository
 import kotlinx.coroutines.CoroutineScope
@@ -18,10 +17,8 @@ class RollWidgetActionReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val repository = RollRepository.getInstance(context)
-                    if (repository.isProSync()) {
-                        // Advance HOME wallpaper only, without resetting running timer schedule per PRD §7.5
-                        repository.advanceRotation(WallpaperTarget.HOME, isScheduledTrigger = false)
-                    }
+                    // Advance HOME wallpaper only, without resetting running timer schedule per PRD §7.5
+                    repository.advanceRotation(WallpaperTarget.HOME, isScheduledTrigger = false)
                 } finally {
                     pendingResult.finish()
                 }

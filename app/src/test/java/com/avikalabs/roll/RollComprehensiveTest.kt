@@ -1,7 +1,15 @@
 package com.avikalabs.roll
 
+import android.app.WallpaperManager
+import android.content.ContentProvider
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.compose.ui.test.*
 import androidx.test.core.app.ApplicationProvider
 import com.avikalabs.roll.data.local.RollDatabase
@@ -14,13 +22,18 @@ import com.avikalabs.roll.receiver.UnlockReceiver
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowContentResolver
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -29,12 +42,23 @@ class RollComprehensiveTest {
     private lateinit var context: Context
     private lateinit var repository: RollRepository
 
+    private fun createTestImageUri(filename: String): String {
+        val bitmap = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
+        val file = File(context.cacheDir, filename)
+        file.outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+        return Uri.fromFile(file).toString()
+    }
+
     @Before
     fun setup() = runBlocking {
         context = ApplicationProvider.getApplicationContext()
         val dao = RollDatabase.getInstance(context).rollDao()
         dao.clearItemsByTarget(WallpaperTarget.HOME)
         dao.clearItemsByTarget(WallpaperTarget.LOCK)
+        dao.clearRemovedUris()
+        dao.getAllSyncedFoldersSync().forEach {
+            dao.deleteSyncedFolder(it.treeUri, it.target)
+        }
         repository = RollRepository.getInstance(context)
     }
 
@@ -417,5 +441,151 @@ class RollComprehensiveTest {
             .performScrollTo()
             .performClick()
         assertTrue(privacyClicked)
+    }
+
+    @Test
+    fun `test more than 10 photos can be added`() = runBlocking {
+        val homeItems = (1..15).map { index ->
+            WallpaperItem(
+                id = "unlimited_home_$index",
+                uri = "content://media/photo_$index.jpg",
+                target = WallpaperTarget.HOME,
+                sortIndex = index - 1
+            )
+        }
+        val lockItems = (1..5).map { index ->
+            WallpaperItem(
+                id = "unlimited_lock_$index",
+                uri = "content://media/lock_photo_$index.jpg",
+                target = WallpaperTarget.LOCK,
+                sortIndex = index - 1
+            )
+        }
+
+        repository.addItems(homeItems)
+        repository.addItems(lockItems)
+
+        assertEquals(15, repository.getItemsByTargetSync(WallpaperTarget.HOME).size)
+        assertEquals(5, repository.getItemsByTargetSync(WallpaperTarget.LOCK).size)
+    }
+
+    @Test
+    fun `test home and lock rolls are separate`() = runBlocking {
+        val homeUri1 = createTestImageUri("sep_home_1.jpg")
+        val homeUri2 = createTestImageUri("sep_home_2.jpg")
+        val lockUri1 = createTestImageUri("sep_lock_1.jpg")
+        val lockUri2 = createTestImageUri("sep_lock_2.jpg")
+
+        repository.addItems(
+            listOf(
+                WallpaperItem(id = "h1", uri = homeUri1, target = WallpaperTarget.HOME, sortIndex = 0),
+                WallpaperItem(id = "h2", uri = homeUri2, target = WallpaperTarget.HOME, sortIndex = 1)
+            )
+        )
+
+        // Setting up HOME must NOT copy the home wallpaper to the lock screen
+        val wallpaperManager = WallpaperManager.getInstance(context)
+        val shadowWallpaperManager = Shadows.shadowOf(wallpaperManager)
+        assertTrue(repository.executeRollSetup(WallpaperTarget.HOME))
+        assertNotNull(shadowWallpaperManager.getBitmap(WallpaperManager.FLAG_SYSTEM))
+        assertNull(shadowWallpaperManager.getBitmap(WallpaperManager.FLAG_LOCK))
+
+        // Add a separate LOCK roll and verify both rolls rotate independently
+        repository.addItems(
+            listOf(
+                WallpaperItem(id = "l1", uri = lockUri1, target = WallpaperTarget.LOCK, sortIndex = 0),
+                WallpaperItem(id = "l2", uri = lockUri2, target = WallpaperTarget.LOCK, sortIndex = 1)
+            )
+        )
+        assertTrue(repository.executeRollSetup(WallpaperTarget.LOCK))
+        assertNotNull(shadowWallpaperManager.getBitmap(WallpaperManager.FLAG_LOCK))
+
+        val dao = RollDatabase.getInstance(context).rollDao()
+        dao.updateCurrentIndex(WallpaperTarget.HOME, 0)
+        dao.updateCurrentIndex(WallpaperTarget.LOCK, 0)
+
+        assertTrue(repository.advanceRotation(WallpaperTarget.HOME, isScheduledTrigger = false))
+        assertEquals(1, repository.getRotationConfigSync(WallpaperTarget.HOME)?.currentIndex)
+        assertEquals(0, repository.getRotationConfigSync(WallpaperTarget.LOCK)?.currentIndex)
+
+        assertTrue(repository.advanceRotation(WallpaperTarget.LOCK, isScheduledTrigger = false))
+        assertEquals(1, repository.getRotationConfigSync(WallpaperTarget.LOCK)?.currentIndex)
+    }
+
+    @Test
+    fun `test shuffle works`() = runBlocking {
+        val testUri = createTestImageUri("shuffle_test.jpg")
+        val items = (0 until 20).map { index ->
+            WallpaperItem(
+                id = "shuffle_item_$index",
+                uri = testUri,
+                target = WallpaperTarget.HOME,
+                sortIndex = index
+            )
+        }
+        repository.addItems(items)
+        repository.setPlaybackOrder(WallpaperTarget.HOME, PlaybackOrder.SHUFFLE)
+
+        val dao = RollDatabase.getInstance(context).rollDao()
+        dao.updateCurrentIndex(WallpaperTarget.HOME, 0)
+
+        var prevIndex = 0
+        var sawNonSequentialJump = false
+
+        repeat(30) {
+            val advanced = repository.advanceRotation(WallpaperTarget.HOME, isScheduledTrigger = false)
+            assertTrue(advanced)
+            val nextIndex = repository.getRotationConfigSync(WallpaperTarget.HOME)!!.currentIndex
+            assertNotEquals(prevIndex, nextIndex)
+            if (nextIndex != (prevIndex + 1) % items.size) {
+                sawNonSequentialJump = true
+            }
+            prevIndex = nextIndex
+        }
+
+        assertTrue("Expected Shuffle to jump out of sequential order", sawNonSequentialJump)
+    }
+
+    @Test
+    fun `test folder import works`() = runBlocking {
+        val authority = "com.avikalabs.roll.test.documents"
+        val fakeProvider = object : ContentProvider() {
+            override fun onCreate(): Boolean = true
+            override fun query(
+                uri: Uri,
+                projection: Array<out String>?,
+                selection: String?,
+                selectionArgs: Array<out String>?,
+                sortOrder: String?
+            ): Cursor {
+                val cursor = MatrixCursor(
+                    arrayOf(
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_MIME_TYPE,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                    )
+                )
+                cursor.addRow(arrayOf("primary:Pictures/img1.jpg", "image/jpeg", "img1.jpg"))
+                cursor.addRow(arrayOf("primary:Pictures/img2.png", "image/png", "img2.png"))
+                cursor.addRow(arrayOf("primary:Pictures/notes.txt", "text/plain", "notes.txt"))
+                return cursor
+            }
+            override fun getType(uri: Uri): String? = null
+            override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+            override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+            override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        }
+        ShadowContentResolver.registerProviderInternal(authority, fakeProvider)
+
+        val treeUri = Uri.parse("content://$authority/tree/primary%3APictures")
+        val importedCount = repository.importFromFolder(WallpaperTarget.HOME, treeUri, "Pictures")
+
+        assertEquals(2, importedCount)
+        val homeItems = repository.getItemsByTargetSync(WallpaperTarget.HOME)
+        assertEquals(2, homeItems.size)
+        assertTrue(homeItems.all { it.sourceFolderUri == treeUri.toString() })
+
+        val syncedFolders = repository.getAllSyncedFoldersSync()
+        assertTrue(syncedFolders.any { it.treeUri == treeUri.toString() && it.folderName == "Pictures" && it.target == WallpaperTarget.HOME })
     }
 }

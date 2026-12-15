@@ -9,18 +9,15 @@ import android.content.Intent
 import android.os.Bundle
 import android.util.TypedValue
 import android.widget.RemoteViews
-import com.avikalabs.roll.MainActivity
 import com.avikalabs.roll.R
-import com.avikalabs.roll.data.local.RollPreferences
 import kotlin.math.min
 
 class RollWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        val isPro = RollPreferences(context).isProSync()
         for (appWidgetId in appWidgetIds) {
             val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-            updateWidgetView(context, appWidgetManager, appWidgetId, options, isPro)
+            updateWidgetView(context, appWidgetManager, appWidgetId, options)
         }
     }
 
@@ -30,8 +27,7 @@ class RollWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle?
     ) {
-        val isPro = RollPreferences(context).isProSync()
-        updateWidgetView(context, appWidgetManager, appWidgetId, newOptions, isPro)
+        updateWidgetView(context, appWidgetManager, appWidgetId, newOptions)
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
     }
 
@@ -40,28 +36,16 @@ class RollWidgetProvider : AppWidgetProvider() {
             context: Context,
             appWidgetManager: AppWidgetManager,
             appWidgetId: Int,
-            options: Bundle?,
-            isPro: Boolean
+            options: Bundle?
         ) {
             val views = RemoteViews(context.packageName, R.layout.widget_roll)
 
-            val pendingIntent: PendingIntent = if (isPro) {
-                // If Pro: keep broadcast PendingIntent to advance wallpaper
-                val clickIntent = Intent(context, RollWidgetActionReceiver::class.java).apply {
-                    action = RollWidgetActionReceiver.ACTION_WIDGET_ADVANCE
-                    setPackage(context.packageName)
-                }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                PendingIntent.getBroadcast(context, appWidgetId, clickIntent, flags)
-            } else {
-                // If not Pro: open MainActivity with EXTRA_NAVIGATE_TO = "pro"
-                val activityIntent = Intent(context, MainActivity::class.java).apply {
-                    flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    putExtra(MainActivity.EXTRA_NAVIGATE_TO, "pro")
-                }
-                val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-                PendingIntent.getActivity(context, appWidgetId, activityIntent, flags)
+            val clickIntent = Intent(context, RollWidgetActionReceiver::class.java).apply {
+                action = RollWidgetActionReceiver.ACTION_WIDGET_ADVANCE
+                setPackage(context.packageName)
             }
+            val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            val pendingIntent = PendingIntent.getBroadcast(context, appWidgetId, clickIntent, flags)
 
             views.setOnClickPendingIntent(R.id.widget_icon, pendingIntent)
 
@@ -83,13 +67,13 @@ class RollWidgetProvider : AppWidgetProvider() {
             appWidgetManager.updateAppWidget(appWidgetId, views)
         }
 
-        fun refreshAllWidgets(context: Context, isPro: Boolean = RollPreferences(context).isProSync()) {
+        fun refreshAllWidgets(context: Context) {
             val appWidgetManager = AppWidgetManager.getInstance(context) ?: return
             val componentName = ComponentName(context, RollWidgetProvider::class.java)
             val appWidgetIds = appWidgetManager.getAppWidgetIds(componentName) ?: return
             for (appWidgetId in appWidgetIds) {
                 val options = appWidgetManager.getAppWidgetOptions(appWidgetId)
-                updateWidgetView(context, appWidgetManager, appWidgetId, options, isPro)
+                updateWidgetView(context, appWidgetManager, appWidgetId, options)
             }
         }
     }

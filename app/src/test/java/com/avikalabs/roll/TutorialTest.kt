@@ -2,6 +2,7 @@ package com.avikalabs.roll
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -14,7 +15,6 @@ import com.avikalabs.roll.data.local.RollPreferences
 import com.avikalabs.roll.data.model.WallpaperItem
 import com.avikalabs.roll.data.model.WallpaperTarget
 import com.avikalabs.roll.data.repository.RollRepository
-import com.avikalabs.roll.MainAppContent
 import com.avikalabs.roll.ui.RollViewModel
 import com.avikalabs.roll.ui.theme.RollTheme
 import com.avikalabs.roll.ui.tutorial.LocalTutorialState
@@ -31,6 +31,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -63,8 +64,7 @@ class TutorialTest {
     fun `The first launch shows the picker_empty tips`() {
         runBlocking {
             repository.resetTutorials()
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val viewModel = RollViewModel(app, fakeBilling)
+            val viewModel = RollViewModel(app)
             val tutorialState = TutorialState()
             TutorialTargetRegistrar.state = tutorialState
 
@@ -108,8 +108,7 @@ class TutorialTest {
                 assertTrue(finished.contains("picker_empty"))
             }
 
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val viewModel = RollViewModel(app, fakeBilling)
+            val viewModel = RollViewModel(app)
             val tutorialState = TutorialState()
             TutorialTargetRegistrar.state = tutorialState
 
@@ -137,8 +136,7 @@ class TutorialTest {
     fun `Never show tips again stops tips on every screen`() {
         runBlocking {
             repository.setTutorialsDisabled(true)
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val viewModel = RollViewModel(app, fakeBilling)
+            val viewModel = RollViewModel(app)
             val tutorialState = TutorialState()
             TutorialTargetRegistrar.state = tutorialState
 
@@ -166,26 +164,53 @@ class TutorialTest {
         runBlocking {
             repository.markTipSetFinished("picker_empty")
             repository.setTutorialsDisabled(true)
-            assertTrue(preferences.isTutorialDisabledSync())
-            assertTrue(preferences.getFinishedTipSetsSync().contains("picker_empty"))
-
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val viewModel = RollViewModel(app, fakeBilling)
-            viewModel.resetTutorials()
-
-            composeTestRule.waitForIdle()
-            assertFalse(preferences.isTutorialDisabledSync())
-            assertTrue(preferences.getFinishedTipSetsSync().isEmpty())
-            assertEquals(context.getString(R.string.settings_tips_will_show_again), viewModel.bannerMessage.value)
         }
+        assertTrue(preferences.isTutorialDisabledSync())
+        assertTrue(preferences.getFinishedTipSetsSync().contains("picker_empty"))
+
+        val viewModel = RollViewModel(app)
+        viewModel.resetTutorials()
+
+        val deadline = System.currentTimeMillis() + 5_000L
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (!preferences.isTutorialDisabledSync() &&
+                preferences.getFinishedTipSetsSync().isEmpty() &&
+                viewModel.bannerMessage.value != null
+            ) {
+                break
+            }
+            Thread.sleep(20)
+        }
+
+        assertFalse(preferences.isTutorialDisabledSync())
+        assertTrue(preferences.getFinishedTipSetsSync().isEmpty())
+        assertEquals(context.getString(R.string.settings_tips_will_show_again), viewModel.bannerMessage.value)
+
+        val tutorialState = TutorialState()
+        TutorialTargetRegistrar.state = tutorialState
+        composeTestRule.setContent {
+            val uiState by viewModel.uiState.collectAsState()
+            CompositionLocalProvider(LocalTutorialState provides tutorialState) {
+                RollTheme {
+                    MainAppContent(
+                        uiState = uiState,
+                        viewModel = viewModel,
+                        tutorialState = tutorialState
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        assertEquals("picker_empty", tutorialState.currentTipSet?.id)
+        composeTestRule.onNodeWithTag("coach_mark_overlay").assertExists()
     }
 
     @Test
     fun `The overlay does not appear while the add-photo sheet or the Roll set dialog is open`() {
         runBlocking {
             repository.resetTutorials()
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val viewModel = RollViewModel(app, fakeBilling)
+            val viewModel = RollViewModel(app)
             val tutorialState = TutorialState()
             TutorialTargetRegistrar.state = tutorialState
 
@@ -211,61 +236,31 @@ class TutorialTest {
     }
 
     @Test
-    fun `A free user sees picker_lock_free on the Lock tab`() {
+    fun `picker_lock shows for everyone on the Lock tab`() {
         runBlocking {
             repository.resetTutorials()
-            val freeBilling = FakeBillingManager(initialPro = false)
-            val freeViewModel = RollViewModel(app, freeBilling)
-            freeViewModel.setActiveTarget(WallpaperTarget.LOCK)
-            val freeTutorialState = TutorialState()
-            TutorialTargetRegistrar.state = freeTutorialState
+            val viewModel = RollViewModel(app)
+            viewModel.setActiveTarget(WallpaperTarget.LOCK)
+            val tutorialState = TutorialState()
+            TutorialTargetRegistrar.state = tutorialState
 
             composeTestRule.setContent {
-                val uiState by freeViewModel.uiState.collectAsState()
-                CompositionLocalProvider(LocalTutorialState provides freeTutorialState) {
+                val uiState by viewModel.uiState.collectAsState()
+                CompositionLocalProvider(LocalTutorialState provides tutorialState) {
                     RollTheme {
                         MainAppContent(
                             uiState = uiState,
-                            viewModel = freeViewModel,
-                            tutorialState = freeTutorialState
+                            viewModel = viewModel,
+                            tutorialState = tutorialState
                         )
                     }
                 }
             }
 
             composeTestRule.waitForIdle()
-            assertEquals("picker_lock_free", freeTutorialState.currentTipSet?.id)
+            assertEquals("picker_lock", tutorialState.currentTipSet?.id)
             composeTestRule.onNodeWithTag("coach_mark_overlay").assertExists()
-            composeTestRule.onNodeWithText(context.getString(R.string.tutorial_picker_lock_free)).assertExists()
-        }
-    }
-
-    @Test
-    fun `A Pro user sees picker_lock_pro on the Lock tab`() {
-        runBlocking {
-            repository.resetTutorials()
-            val proBilling = FakeBillingManager(initialPro = true)
-            val proViewModel = RollViewModel(app, proBilling)
-            proViewModel.setActiveTarget(WallpaperTarget.LOCK)
-            val proTutorialState = TutorialState()
-            TutorialTargetRegistrar.state = proTutorialState
-
-            composeTestRule.setContent {
-                val uiState by proViewModel.uiState.collectAsState()
-                CompositionLocalProvider(LocalTutorialState provides proTutorialState) {
-                    RollTheme {
-                        MainAppContent(
-                            uiState = uiState,
-                            viewModel = proViewModel,
-                            tutorialState = proTutorialState
-                        )
-                    }
-                }
-            }
-
-            composeTestRule.waitForIdle()
-            assertEquals("picker_lock_pro", proTutorialState.currentTipSet?.id)
-            composeTestRule.onNodeWithTag("coach_mark_overlay").assertExists()
+            composeTestRule.onNodeWithText(context.getString(R.string.tutorial_picker_lock_live_wallpaper)).assertExists()
         }
     }
 
@@ -296,8 +291,7 @@ class TutorialTest {
                 assertTrue(finished.contains("picker_photos"))
             }
 
-            val fakeBilling = FakeBillingManager(initialPro = false)
-            val freshViewModel = RollViewModel(app, fakeBilling)
+            val freshViewModel = RollViewModel(app)
             val tutorialState = TutorialState()
             TutorialTargetRegistrar.state = tutorialState
 

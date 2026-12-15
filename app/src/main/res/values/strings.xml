@@ -69,7 +69,7 @@
     <string name="about_contact">avikalabs@gmail.com</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="action_view_online">View online</string>
-    <string name="privacy_policy_body">Effective date: October 20, 2026 · Developer: Avikalabs · Contact: avikalabs@gmail.com
+    <string name="privacy_policy_body">Effective date: December 15, 2026 · Developer: Avikalabs · Contact: avikalabs@gmail.com
 
 # Privacy Policy for Roll
 
@@ -77,15 +77,13 @@ Roll is a wallpaper app for Android that rotates your own photos on your home sc
 
 ## The short version
 
-Avikalabs does not collect, store, share, or sell any personal data. Roll has no accounts, no analytics, no advertising and no tracking. Your photos and settings stay on your device.
-
-Roll is free to use. An optional one-time upgrade, **Roll Pro**, can be bought through Google Play. Google Play handles the payment, and Avikalabs never sees your payment details.
+Roll does not collect, store, share, or sell any personal data. Roll is completely free, with no accounts, no in-app purchases, no analytics, no advertising and no tracking. Everything stays on your device.
 
 ## Information we collect
 
-**None.** Avikalabs does not collect any personal information, usage data, device identifiers, location, contacts or any other data from Roll. Nothing is sent to Avikalabs.
+**None.** Roll does not collect any personal information, usage data, device identifiers, location, contacts or any other data. Nothing is sent to Avikalabs or to any third party.
 
-The only data that can leave your device comes from **Google Play\'s billing library**, which Roll includes so you can buy Roll Pro. See "Roll Pro purchases" below.
+Roll does not request the Android internet permission, so it cannot send data off your device.
 
 ## Your photos and folders
 
@@ -96,43 +94,31 @@ Roll only accesses the photos and folders that **you** choose, using Android\'s 
 - If you add a folder, Roll checks that folder from time to time on your device for new photos to add to your roll.
 - You can remove any photo from your roll at any time. You can also revoke Roll\'s access in your phone\'s settings or by uninstalling the app.
 
-## Roll Pro purchases
-
-- Roll Pro is a one-time purchase made through **Google Play**. Google Play processes the payment using your Google account and the payment method you choose.
-- Avikalabs does not receive your name, email address, card, UPI or other payment details.
-- To know whether Pro is unlocked, Roll asks Google Play, through the Play Store app on your device, whether your Google account has bought Roll Pro. Roll saves only a simple "Pro unlocked: yes/no" setting on your device, so Pro keeps working offline.
-- Roll includes the Google Play Billing Library, provided by Google. This library may send technical diagnostic information about billing to Google, for example whether a purchase or connection request succeeded or failed, along with basic app and device details. Google uses this to run and improve Google Play billing. Avikalabs does not receive this information.
-- If you reinstall Roll or switch phones, you can restore Roll Pro with the same Google account using "Restore purchases".
-- Refunds are handled by Google Play under Google Play\'s policies.
-
 ## Information stored on your device
 
 To work, Roll saves the following **only on your device**:
 
 - the list of photos and folders in your roll, and their order;
 - your timer settings, playback order and screen choices (home or lock);
-- app preferences such as theme, double-tap settings and whether you have seen the in-app tips;
-- whether Roll Pro is unlocked.
+- app preferences such as theme, double-tap settings and whether you have seen the in-app tips.
 
 This information never leaves your device through Roll. It is deleted when you uninstall the app or clear its data.
 
 ## Device backups
 
-If you have Android backup turned on, Android may include Roll\'s app preferences, such as theme and double-tap settings, in your device backup to your Google account. This backup is handled by Google under your Google account settings, not by Avikalabs. Your roll (the list of photos) is not included in backups. Your Roll Pro purchase is linked to your Google account by Google Play, not to the backup.
+If you have Android backup turned on, Android may include Roll\'s app preferences, such as theme and double-tap settings, in your device backup to your Google account. This backup is handled by Google under your Google account settings, not by Avikalabs. Your roll (the list of photos) is not included in backups.
 
 ## Permissions Roll uses
 
 - **Set wallpaper:** to change your home and lock screen wallpaper.
 - **Run at startup:** to keep your wallpaper rotation going after your phone restarts.
 - **Photo and folder access:** only for the items you pick, granted through Android\'s system pickers.
-- **Google Play billing:** to let you buy and restore Roll Pro through Google Play.
-- **Internet access:** required by Google Play\'s billing library. Roll does not use it for anything else, and your photos are never uploaded.
 
 ## Third-party services
 
-Roll does not include any third-party analytics, advertising or tracking tools.
+Roll does not include any third-party analytics, advertising, payment or tracking tools.
 
-Roll is distributed through **Google Play**, and Roll Pro purchases are processed by Google Play using the Google Play Billing Library described above. Google\'s handling of your information is covered by the [Google Privacy Policy](https://policies.google.com/privacy).
+Roll is distributed through **Google Play**. Google\'s handling of your information when you use Google Play is covered by the [Google Privacy Policy](https://policies.google.com/privacy).
 
 ## Children\'s privacy
 
@@ -140,7 +126,7 @@ Roll is not directed at children under 13 and does not knowingly collect any inf
 
 ## Security
 
-Because Avikalabs does not collect your data and your photos never leave your device, your photos and settings remain protected by your device\'s own security.
+Because Roll does not collect or transmit your data, your photos and settings remain protected by your device\'s own security.
 
 ## Changes to this policy
 
@@ -149,31 +135,6 @@ If this policy changes, we will update this page and the effective date above. S
 ## Contact us
 
 If you have any questions about this policy or about Roll, email **avikalabs@gmail.com**.</string>
-
-    <!-- Pro Features & Billing -->
-    <string name="pro_title">Roll Pro</string>
-    <string name="pro_feature_photos">More than 10 photos</string>
-    <string name="pro_feature_lock_roll">Separate Lock screen roll with its own timer</string>
-    <string name="pro_feature_shuffle">Shuffle playback</string>
-    <string name="pro_feature_folder_sync">Folder import and folder sync</string>
-    <string name="pro_feature_unlock_trigger">Auto change on device unlock</string>
-    <string name="pro_feature_double_tap">Double tap to change wallpaper</string>
-    <string name="pro_feature_widget_advance">Widget tap to advance</string>
-    <string name="pro_unlock_button_format">Unlock Pro – %1$s</string>
-    <string name="pro_unlock_button_default">Unlock Pro</string>
-    <string name="pro_payment_details">One-time payment. No subscription. No ads.</string>
-    <string name="pro_restore_purchases">Restore purchases</string>
-    <string name="pro_google_play_secure">Payment handled securely by Google Play.</string>
-    <string name="pro_close_content_description">Close Roll Pro</string>
-    <string name="pro_payment_pending">Payment pending – Pro unlocks automatically when it completes.</string>
-    <string name="pro_billing_unavailable">Google Play isn\'t available right now</string>
-    <string name="pro_welcome">Welcome to Roll Pro!</string>
-    <string name="pro_unlocked_thank_you">Pro – thank you!</string>
-    <string name="pro_lock_screen_banner">Separate lock screen roll – Pro</string>
-    <string name="pro_btn_unlock">Unlock</string>
-    <string name="pro_restore_success">Purchases restored successfully</string>
-    <string name="pro_restore_no_purchases">No purchases found to restore</string>
-    <string name="pro_limit_reached_message">Free mode is limited to 10 photos. Upgrade to Roll Pro for unlimited photos.</string>
 
     <!-- Coach Mark Tutorial Strings -->
     <string name="tutorial_btn_next">Next</string>
@@ -185,21 +146,17 @@ If you have any questions about this policy or about Roll, email **avikalabs@gma
     <!-- picker_empty -->
     <string name="tutorial_picker_empty_target_toggle">Pick which screen this roll is for</string>
     <string name="tutorial_picker_empty_add_circle">Start here: add your photos</string>
-    <string name="tutorial_picker_empty_settings">Theme, live wallpaper &amp; Roll Pro live here</string>
+    <string name="tutorial_picker_empty_settings">Theme &amp; live wallpaper live here</string>
 
     <!-- picker_photos -->
     <string name="tutorial_picker_photos_first_card">Long-press a photo to remove it</string>
-    <string name="tutorial_picker_photos_add_free">Add more photos (Up to 10 free – unlimited with Pro)</string>
-    <string name="tutorial_picker_photos_add_pro">Add more photos</string>
+    <string name="tutorial_picker_photos_add">Add more photos</string>
     <string name="tutorial_picker_photos_next">Next: choose how long each photo stays</string>
     <string name="tutorial_picker_photos_tab_roll">Reorder and start your roll here</string>
 
-    <!-- picker_lock_free -->
-    <string name="tutorial_picker_lock_free">Free: your lock screen shows the same photos as home. Pro gives it its own roll</string>
-
-    <!-- picker_lock_pro -->
-    <string name="tutorial_picker_lock_pro_unlock">Change the lock screen every time you unlock</string>
-    <string name="tutorial_picker_lock_pro_live_wallpaper">Set Roll as live wallpaper first</string>
+    <!-- picker_lock -->
+    <string name="tutorial_picker_lock_unlock">Change the lock screen every time you unlock</string>
+    <string name="tutorial_picker_lock_live_wallpaper">Set Roll as live wallpaper first</string>
 
     <!-- duration -->
     <string name="tutorial_duration_mode_toggle">Time each photo separately, or one timer for all</string>
@@ -208,19 +165,15 @@ If you have any questions about this policy or about Roll, email **avikalabs@gma
     <string name="tutorial_duration_next">Next: review and start</string>
 
     <!-- roll -->
-    <string name="tutorial_roll_playback_free">Shuffle is a Pro feature</string>
-    <string name="tutorial_roll_playback_pro">Play in order or shuffle</string>
+    <string name="tutorial_roll_playback">Play in order or shuffle</string>
     <string name="tutorial_roll_drag_handle">Drag to reorder</string>
     <string name="tutorial_roll_options">Move or remove a photo</string>
     <string name="tutorial_roll_add_frame">Add more photos</string>
     <string name="tutorial_roll_execute">Tap Execute to start your roll</string>
 
     <!-- settings -->
-    <string name="tutorial_settings_pro_free">Unlock everything with a one-time payment</string>
-    <string name="tutorial_settings_pro_active">Thanks for going Pro!</string>
     <string name="tutorial_settings_live_wallpaper">Needed for double-tap and change on unlock</string>
     <string name="tutorial_settings_double_tap">Double-tap your home screen for the next photo</string>
-    <string name="tutorial_settings_restore">New phone? Restore Pro here</string>
 
     <!-- settings row -->
     <string name="settings_show_tips_again">Show tips again</string>

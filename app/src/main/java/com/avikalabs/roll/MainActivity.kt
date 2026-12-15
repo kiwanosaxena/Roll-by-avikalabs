@@ -76,11 +76,8 @@ import com.avikalabs.roll.ui.screens.SettingsScreen
 import com.avikalabs.roll.ui.screens.TheRollScreen
 import com.avikalabs.roll.ui.theme.AccentSunset
 import com.avikalabs.roll.ui.theme.LocalGlassColors
-import android.app.Activity
-import android.content.Intent
 import com.avikalabs.roll.ui.theme.RollTheme
 import com.avikalabs.roll.ui.screens.LicensesScreen
-import com.avikalabs.roll.ui.screens.RollProScreen
 import com.avikalabs.roll.wallpaper.WallpaperApplier
 
 import androidx.compose.runtime.CompositionLocalProvider
@@ -95,16 +92,13 @@ import com.avikalabs.roll.ui.tutorial.tutorialTarget
 class MainActivity : ComponentActivity() {
 
     private val viewModel: RollViewModel by viewModels()
-    private val navigateToRoute = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        handleIntent(intent)
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-            val targetRoute by navigateToRoute
 
             val tutorialState = remember { TutorialState() }
             TutorialTargetRegistrar.state = tutorialState
@@ -114,8 +108,6 @@ class MainActivity : ComponentActivity() {
                     MainAppContent(
                         uiState = uiState,
                         viewModel = viewModel,
-                        initialRoute = targetRoute,
-                        onRouteHandled = { navigateToRoute.value = null },
                         tutorialState = tutorialState
                     )
                 }
@@ -123,27 +115,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        handleIntent(intent)
-    }
-
-    private fun handleIntent(intent: Intent?) {
-        val dest = intent?.getStringExtra(EXTRA_NAVIGATE_TO)
-        if (dest != null) {
-            navigateToRoute.value = dest
-        }
-    }
-
     override fun onResume() {
         super.onResume()
         viewModel.refreshLiveWallpaperState()
-        viewModel.refreshPurchases()
-    }
-
-    companion object {
-        const val EXTRA_NAVIGATE_TO = "extra_navigate_to"
     }
 }
 
@@ -153,7 +127,6 @@ object NavRoutes {
     const val THE_ROLL = "the_roll"
     const val SETTINGS = "settings"
     const val PRIVACY_POLICY = "privacy_policy"
-    const val PRO = "pro"
     const val LICENSES = "licenses"
 
     fun durationSetup(target: WallpaperTarget) = "duration_setup/${target.name}"
@@ -163,8 +136,6 @@ object NavRoutes {
 fun MainAppContent(
     uiState: RollUiState,
     viewModel: RollViewModel,
-    initialRoute: String? = null,
-    onRouteHandled: () -> Unit = {},
     tutorialState: TutorialState = LocalTutorialState.current
 ) {
     val navController = rememberNavController()
@@ -177,14 +148,6 @@ fun MainAppContent(
     val snackbarHostState = remember { SnackbarHostState() }
     var showActionSheet by remember { mutableStateOf(false) }
 
-    // Handle navigation intent (e.g. from Widget or Pro shortcuts)
-    LaunchedEffect(initialRoute) {
-        if (!initialRoute.isNullOrEmpty()) {
-            navController.navigate(initialRoute)
-            onRouteHandled()
-        }
-    }
-
     // Show banner message if set
     LaunchedEffect(uiState.bannerMessage) {
         uiState.bannerMessage?.let {
@@ -193,19 +156,10 @@ fun MainAppContent(
         }
     }
 
-    // Show Pro status message if set (e.g. Welcome to Roll Pro!)
-    LaunchedEffect(uiState.proStatusMessage) {
-        uiState.proStatusMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            viewModel.clearProStatusMessage()
-        }
-    }
-
     // Coach Mark Tutorial Trigger Logic
-    // Never show if tutorials_disabled, or while action sheet, dialog, Pro screen, Privacy Policy screen are open.
+    // Never show if tutorials_disabled, or while action sheet, dialog, Privacy Policy, or Licenses screens are open.
     val isBlockedScreen = showActionSheet ||
             tutorialState.isDialogActive ||
-            currentRoute == NavRoutes.PRO ||
             currentRoute == NavRoutes.PRIVACY_POLICY ||
             currentRoute == NavRoutes.LICENSES
 
@@ -219,14 +173,13 @@ fun MainAppContent(
         uiState.totalItemCount,
         uiState.homeItems.size,
         uiState.lockItems.size,
-        uiState.isPro,
         isLiveWallpaperActive
     ) {
         // When the route changes, dismiss any tip set that belongs to a different screen (without marking it finished).
         val activeTipSetId = tutorialState.currentTipSet?.id
         if (activeTipSetId != null) {
             val belongsToCurrentScreen = when (activeTipSetId) {
-                "picker_empty", "picker_photos", "picker_lock_free", "picker_lock_pro" -> currentRoute == NavRoutes.PICKER
+                "picker_empty", "picker_photos", "picker_lock" -> currentRoute == NavRoutes.PICKER
                 "duration" -> currentRoute?.startsWith("duration_setup") == true
                 "roll" -> currentRoute == NavRoutes.THE_ROLL
                 "settings" -> currentRoute == NavRoutes.SETTINGS
@@ -249,7 +202,7 @@ fun MainAppContent(
         }
 
         if (uiState.tutorialsDisabled || isBlockedScreen) {
-            if (tutorialState.currentTipSet != null && (currentRoute == NavRoutes.PRO || currentRoute == NavRoutes.PRIVACY_POLICY || isBlockedScreen)) {
+            if (tutorialState.currentTipSet != null && (currentRoute == NavRoutes.PRIVACY_POLICY || isBlockedScreen)) {
                 tutorialState.dismiss()
             }
             return@LaunchedEffect
@@ -292,11 +245,6 @@ fun MainAppContent(
 
                 // "picker_photos" (the first time the Picker shows photos on home screen)
                 uiState.activeTarget == WallpaperTarget.HOME && uiState.totalItemCount > 0 && !finished.contains("picker_photos") -> {
-                    val addTileTextRes = if (uiState.isPro) {
-                        R.string.tutorial_picker_photos_add_pro
-                    } else {
-                        R.string.tutorial_picker_photos_add_free
-                    }
                     tutorialState.currentTipSet = TutorialTipSet(
                         id = "picker_photos",
                         steps = listOf(
@@ -308,7 +256,7 @@ fun MainAppContent(
                             TutorialStep(
                                 id = "step_photos_add_tile",
                                 targetId = "add_tile_cell",
-                                textResId = addTileTextRes
+                                textResId = R.string.tutorial_picker_photos_add
                             ),
                             TutorialStep(
                                 id = "step_photos_next",
@@ -325,34 +273,19 @@ fun MainAppContent(
                     tutorialState.currentStepIndex = 0
                 }
 
-                // "picker_lock_free" (the first time a free user opens the Lock tab)
-                uiState.activeTarget == WallpaperTarget.LOCK && !uiState.isPro && !finished.contains("picker_lock_free") -> {
-                    tutorialState.currentTipSet = TutorialTipSet(
-                        id = "picker_lock_free",
-                        steps = listOf(
-                            TutorialStep(
-                                id = "step_lock_free_pro_card",
-                                targetId = "btn_unlock_lock_screen_pro",
-                                textResId = R.string.tutorial_picker_lock_free
-                            )
-                        )
-                    )
-                    tutorialState.currentStepIndex = 0
-                }
-
-                // "picker_lock_pro" (the first time a Pro user opens the Lock tab, including right after upgrading)
-                uiState.activeTarget == WallpaperTarget.LOCK && uiState.isPro && !finished.contains("picker_lock_pro") -> {
+                // "picker_lock" (the first time opening the Lock tab)
+                uiState.activeTarget == WallpaperTarget.LOCK && !finished.contains("picker_lock") -> {
                     val targetId = if (isLiveWallpaperActive) "checkbox_unlock_mode" else "link_set_live_wallpaper"
                     val textRes = if (isLiveWallpaperActive) {
-                        R.string.tutorial_picker_lock_pro_unlock
+                        R.string.tutorial_picker_lock_unlock
                     } else {
-                        R.string.tutorial_picker_lock_pro_live_wallpaper
+                        R.string.tutorial_picker_lock_live_wallpaper
                     }
                     tutorialState.currentTipSet = TutorialTipSet(
-                        id = "picker_lock_pro",
+                        id = "picker_lock",
                         steps = listOf(
                             TutorialStep(
-                                id = "step_lock_pro_unlock",
+                                id = "step_lock_unlock",
                                 targetId = targetId,
                                 textResId = textRes
                             )
@@ -400,18 +333,13 @@ fun MainAppContent(
         if (currentRoute == NavRoutes.THE_ROLL) {
             val rollItems = if (uiState.activeTarget == WallpaperTarget.HOME) uiState.homeItems else uiState.lockItems
             if (rollItems.isNotEmpty() && !finished.contains("roll") && !tutorialState.isDialogActive) {
-                val playbackTextRes = if (uiState.isPro) {
-                    R.string.tutorial_roll_playback_pro
-                } else {
-                    R.string.tutorial_roll_playback_free
-                }
                 tutorialState.currentTipSet = TutorialTipSet(
                     id = "roll",
                     steps = listOf(
                         TutorialStep(
                             id = "step_roll_playback",
                             targetId = "playback_sequential",
-                            textResId = playbackTextRes
+                            textResId = R.string.tutorial_roll_playback
                         ),
                         TutorialStep(
                             id = "step_roll_drag_handle",
@@ -442,19 +370,9 @@ fun MainAppContent(
         // 4. SETTINGS SCREEN — "settings" (first visit)
         if (currentRoute == NavRoutes.SETTINGS) {
             if (!finished.contains("settings")) {
-                val proRowTextRes = if (uiState.isPro) {
-                    R.string.tutorial_settings_pro_active
-                } else {
-                    R.string.tutorial_settings_pro_free
-                }
                 tutorialState.currentTipSet = TutorialTipSet(
                     id = "settings",
                     steps = listOf(
-                        TutorialStep(
-                            id = "step_settings_pro",
-                            targetId = "btn_settings_unlock_pro",
-                            textResId = proRowTextRes
-                        ),
                         TutorialStep(
                             id = "step_settings_live_wallpaper",
                             targetId = "btn_set_live_wallpaper",
@@ -464,11 +382,6 @@ fun MainAppContent(
                             id = "step_settings_double_tap",
                             targetId = "checkbox_double_tap",
                             textResId = R.string.tutorial_settings_double_tap
-                        ),
-                        TutorialStep(
-                            id = "step_settings_restore",
-                            targetId = "row_restore_purchases",
-                            textResId = R.string.tutorial_settings_restore
                         )
                     )
                 )
@@ -488,7 +401,7 @@ fun MainAppContent(
             contentColor = glassColors.textPrimary,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                if (currentRoute != NavRoutes.PRIVACY_POLICY && currentRoute != NavRoutes.PRO) {
+                if (currentRoute != NavRoutes.PRIVACY_POLICY) {
                     RollTopAppBar(
                         currentRoute = currentRoute,
                         activeTarget = uiState.activeTarget,
@@ -507,8 +420,7 @@ fun MainAppContent(
                 val hasAnyPhotos = uiState.totalItemCount > 0
                 val showBottomNav = hasAnyPhotos &&
                         currentRoute != NavRoutes.SETTINGS &&
-                        currentRoute != NavRoutes.PRIVACY_POLICY &&
-                        currentRoute != NavRoutes.PRO
+                        currentRoute != NavRoutes.PRIVACY_POLICY
 
                 AnimatedVisibility(
                     visible = showBottomNav,
@@ -577,9 +489,7 @@ fun MainAppContent(
                             } else {
                                 navController.navigate(NavRoutes.durationSetup(uiState.activeTarget))
                             }
-                        },
-                        isPro = uiState.isPro,
-                        onNavigatePro = { navController.navigate(NavRoutes.PRO) }
+                        }
                     )
                 }
 
@@ -619,9 +529,7 @@ fun MainAppContent(
                         onReorderItems = { viewModel.reorderItems(uiState.activeTarget, it) },
                         onRemoveItem = { viewModel.removeItem(it, uiState.activeTarget) },
                         onAddFrameClick = { showActionSheet = true },
-                        onExecuteClick = { viewModel.executeRollSetup(uiState.activeTarget) },
-                        isPro = uiState.isPro,
-                        onNavigatePro = { navController.navigate(NavRoutes.PRO) }
+                        onExecuteClick = { viewModel.executeRollSetup(uiState.activeTarget) }
                     )
                 }
 
@@ -634,9 +542,6 @@ fun MainAppContent(
                         onHomeDoubleTapToggle = { viewModel.setHomeDoubleTapEnabled(it) },
                         onNavigatePrivacyPolicy = { navController.navigate(NavRoutes.PRIVACY_POLICY) },
                         onNavigateLicenses = { navController.navigate(NavRoutes.LICENSES) },
-                        isPro = uiState.isPro,
-                        onNavigatePro = { navController.navigate(NavRoutes.PRO) },
-                        onRestorePurchases = { viewModel.restorePurchases() },
                         onResetTutorials = { viewModel.resetTutorials() }
                     )
                 }
@@ -654,27 +559,6 @@ fun MainAppContent(
                         onNavigateBack = { navController.popBackStack() }
                     )
                 }
-
-                // ROLL PRO SCREEN
-                composable(NavRoutes.PRO) {
-                    RollProScreen(
-                        isPro = uiState.isPro,
-                        formattedPrice = uiState.proPrice,
-                        isBillingAvailable = uiState.isBillingAvailable,
-                        statusMessage = uiState.proStatusMessage,
-                        onUnlockClick = {
-                            (context as? Activity)?.let { activity ->
-                                viewModel.launchPurchase(activity)
-                            }
-                        },
-                        onRestorePurchasesClick = {
-                            viewModel.restorePurchases()
-                        },
-                        onCloseClick = {
-                            navController.popBackStack()
-                        }
-                    )
-                }
             }
         }
 
@@ -683,20 +567,10 @@ fun MainAppContent(
             AddPhotoActionSheet(
                 onDismiss = { showActionSheet = false },
                 onPhotosSelected = { uris ->
-                    val isPro = uiState.isPro
-                    val currentCount = uiState.totalItemCount
                     viewModel.addPhotos(uiState.activeTarget, uris)
-                    if (!isPro && currentCount + uris.size > 10) {
-                        navController.navigate(NavRoutes.PRO)
-                    }
                 },
                 onFolderSelected = { uri, name ->
                     viewModel.importFolder(uiState.activeTarget, uri, name)
-                },
-                isPro = uiState.isPro,
-                onNavigatePro = {
-                    showActionSheet = false
-                    navController.navigate(NavRoutes.PRO)
                 }
             )
         }

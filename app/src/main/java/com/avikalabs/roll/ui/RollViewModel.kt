@@ -1,15 +1,11 @@
 package com.avikalabs.roll.ui
 
-import android.app.Activity
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.avikalabs.roll.R
-import com.avikalabs.roll.RollApplication
-import com.avikalabs.roll.billing.BillingManager
-import com.avikalabs.roll.billing.IBillingManager
 import com.avikalabs.roll.data.local.ThemeMode
 import com.avikalabs.roll.data.model.DurationMode
 import com.avikalabs.roll.data.model.PlaybackOrder
@@ -36,24 +32,16 @@ data class RollUiState(
     val homeDoubleTapEnabled: Boolean = false,
     val totalItemCount: Int = 0,
     val bannerMessage: String? = null,
-    val isPro: Boolean = false,
-    val proPrice: String? = null,
-    val isBillingAvailable: Boolean = true,
-    val proStatusMessage: String? = null,
     val finishedTipSets: Set<String> = emptySet(),
     val tutorialsDisabled: Boolean = false,
     val tutorialDataLoaded: Boolean = false
 )
 
-class RollViewModel @JvmOverloads constructor(
-    application: Application,
-    customBillingManager: IBillingManager? = null
+class RollViewModel(
+    application: Application
 ) : AndroidViewModel(application) {
 
     private val repository = RollRepository.getInstance(application)
-    val billingManager: IBillingManager = customBillingManager
-        ?: (application as? RollApplication)?.billingManager
-        ?: BillingManager.getInstance(application)
 
     private val _activeTarget = MutableStateFlow(WallpaperTarget.HOME)
     val activeTarget: StateFlow<WallpaperTarget> = _activeTarget.asStateFlow()
@@ -81,10 +69,6 @@ class RollViewModel @JvmOverloads constructor(
             repository.themeModeFlow,
             repository.homeDoubleTapEnabledFlow,
             _bannerMessage,
-            billingManager.isPro,
-            billingManager.formattedPrice,
-            billingManager.isBillingAvailable,
-            billingManager.purchaseMessage,
             repository.finishedTipSetsFlow,
             repository.tutorialsDisabledFlow
         )
@@ -99,13 +83,9 @@ class RollViewModel @JvmOverloads constructor(
         val themeMode = values[5] as ThemeMode
         val doubleTap = values[6] as Boolean
         val banner = values[7] as? String
-        val isPro = values[8] as Boolean
-        val proPrice = values[9] as? String
-        val isBillingAvailable = values[10] as Boolean
-        val proStatusMessage = values[11] as? String
         @Suppress("UNCHECKED_CAST")
-        val finishedTipSets = values[12] as Set<String>
-        val tutorialsDisabled = values[13] as Boolean
+        val finishedTipSets = values[8] as Set<String>
+        val tutorialsDisabled = values[9] as Boolean
 
         RollUiState(
             activeTarget = target,
@@ -117,10 +97,6 @@ class RollViewModel @JvmOverloads constructor(
             homeDoubleTapEnabled = doubleTap,
             totalItemCount = homeItems.size + lockItems.size,
             bannerMessage = banner,
-            isPro = isPro,
-            proPrice = proPrice,
-            isBillingAvailable = isBillingAvailable,
-            proStatusMessage = proStatusMessage,
             finishedTipSets = finishedTipSets,
             tutorialsDisabled = tutorialsDisabled,
             tutorialDataLoaded = true
@@ -158,35 +134,9 @@ class RollViewModel @JvmOverloads constructor(
         _bannerMessage.value = null
     }
 
-    fun clearProStatusMessage() {
-        billingManager.clearPurchaseMessage()
-    }
-
-    fun launchPurchase(activity: Activity) {
-        billingManager.launchPurchase(activity)
-    }
-
-    fun restorePurchases(onResult: ((Boolean) -> Unit)? = null) {
-        billingManager.restorePurchases { success ->
-            onResult?.invoke(success)
-        }
-    }
-
-    fun refreshPurchases() {
-        billingManager.refreshPurchases()
-    }
-
     fun addPhotos(target: WallpaperTarget, uris: List<Uri>) {
         viewModelScope.launch {
-            val isPro = uiState.value.isPro
             val existing = if (target == WallpaperTarget.HOME) uiState.value.homeItems else uiState.value.lockItems
-            val currentTotal = uiState.value.totalItemCount
-
-            if (!isPro && currentTotal >= 10) {
-                _bannerMessage.value = getApplication<Application>().getString(R.string.pro_limit_reached_message)
-                return@launch
-            }
-
             var startSortIndex = (existing.maxOfOrNull { it.sortIndex } ?: -1) + 1
 
             // Persist read permission if available
