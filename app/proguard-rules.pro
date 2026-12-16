@@ -34,3 +34,18 @@
 -keep class com.avikalabs.roll.receiver.** { *; }
 -keep class com.avikalabs.roll.wallpaper.** { *; }
 -keep class com.avikalabs.roll.widget.** { *; }
+
+# ---- Hardening for release ----
+# Hide original .kt file names from stack traces (mapping file still de-obfuscates Play crash reports)
+-renamesourcefileattribute SourceFile
+
+# Flatten obfuscated classes into one package and let R8 rename more aggressively
+-repackageclasses ''
+-allowaccessmodification
+
+# Strip debug logging from the release build
+-assumenosideeffects class android.util.Log {
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}
