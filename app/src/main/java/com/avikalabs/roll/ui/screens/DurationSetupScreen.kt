@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import coil.compose.AsyncImage
 import com.avikalabs.roll.data.model.DurationMode
 import com.avikalabs.roll.data.model.RotationConfig
@@ -81,7 +83,8 @@ fun DurationSetupScreen(
     onItemDurationChanged: (String, Int) -> Unit,
     onApplyGlobalDuration: (Int) -> Unit,
     onNextClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSaveGlobalDuration: (Int) -> Unit = {}
 ) {
     val glassColors = LocalGlassColors.current
     val tutorialState = LocalTutorialState.current
@@ -217,7 +220,13 @@ fun DurationSetupScreen(
         // Pinned Bottom Next Button
         GlassButton(
             text = "Next",
-            onClick = onNextClick,
+            onClick = {
+                // Global timer: keep the value on the dial even if "Apply to all" wasn't tapped
+                if (selectedMode == DurationMode.GLOBAL && globalDuration != config.globalDurationSeconds) {
+                    onSaveGlobalDuration(globalDuration)
+                }
+                onNextClick()
+            },
             testTag = "btn_duration_next",
             modifier = Modifier
                 .padding(top = 4.dp, bottom = 8.dp)
@@ -346,7 +355,7 @@ private fun FlipCardItem(
             }
         } else {
             // BACK FACE: Dial control + Close ✕ affordance (rotated 180 to be readable)
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer { rotationY = 180f }
@@ -358,6 +367,7 @@ private fun FlipCardItem(
                     onClick = onFlip,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
+                        .zIndex(1f)
                         .size(32.dp)
                         .clip(CircleShape)
                         .background(glassColors.glassBorder.copy(alpha = 0.3f))
@@ -370,18 +380,21 @@ private fun FlipCardItem(
                     )
                 }
 
-                // Compact Dial Control
+                // Compact Dial Control, sized to fit the card: dial + 2 rows of chips (about 78dp)
+                // must fit inside the card on every phone width.
+                val dialSize = minOf(maxWidth - 4.dp, maxHeight - 8.dp - 78.dp).coerceAtLeast(64.dp)
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(top = 18.dp),
+                        .padding(top = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
                     DialControl(
                         durationSeconds = item.durationSeconds,
                         onDurationChanged = onDurationChanged,
-                        sizeDp = 150
+                        sizeDp = dialSize.value.toInt(),
+                        compact = true
                     )
                 }
             }

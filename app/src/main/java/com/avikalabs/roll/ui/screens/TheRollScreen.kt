@@ -98,7 +98,7 @@ fun TheRollScreen(
     onReorderItems: (List<WallpaperItem>) -> Unit,
     onRemoveItem: (String) -> Unit,
     onAddFrameClick: () -> Unit,
-    onExecuteClick: () -> Unit,
+    onExecuteClick: (onResult: (Boolean) -> Unit) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val tutorialState = LocalTutorialState.current
@@ -245,8 +245,8 @@ fun TheRollScreen(
             text = "Execute",
             icon = Icons.Outlined.Check,
             onClick = {
-                onExecuteClick()
-                showRollSetDialog = true
+                // Only say "Roll set." when the wallpaper was really applied
+                onExecuteClick { success -> if (success) showRollSetDialog = true }
             },
             enabled = currentItems.isNotEmpty(),
             testTag = "btn_execute",

@@ -308,7 +308,7 @@ class RollComprehensiveTest {
                 onReorderItems = {},
                 onRemoveItem = {},
                 onAddFrameClick = {},
-                onExecuteClick = { executed = true }
+                onExecuteClick = { onResult -> executed = true; onResult(true) }
             )
         }
         composeTestRule.onNodeWithTag("btn_execute").performClick()

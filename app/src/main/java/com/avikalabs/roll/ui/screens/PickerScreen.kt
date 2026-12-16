@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -139,22 +140,20 @@ fun PickerScreen(
                     .fillMaxWidth()
                     .padding(vertical = 6.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .then(
-                        if (isEnabled) {
-                            Modifier.clickable { onAutoChangeOnUnlockToggle(!autoChangeOnUnlock) }
-                        } else {
-                            Modifier
-                        }
+                    // One accessible checkbox for the whole row; TalkBack also announces it when disabled
+                    .toggleable(
+                        value = isChecked,
+                        enabled = isEnabled,
+                        role = Role.Checkbox,
+                        onValueChange = { onAutoChangeOnUnlockToggle(it) }
                     )
                     .padding(horizontal = 4.dp)
                     .tutorialTarget("checkbox_unlock_mode"),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.Top
             ) {
                 Checkbox(
                     checked = isChecked,
-                    onCheckedChange = if (isEnabled) {
-                        { onAutoChangeOnUnlockToggle(it) }
-                    } else null,
+                    onCheckedChange = null,
                     enabled = isEnabled,
                     colors = CheckboxDefaults.colors(
                         checkedColor = AccentSunset,
@@ -173,28 +172,24 @@ fun PickerScreen(
                     )
                     if (!isEnabled) {
                         Spacer(modifier = Modifier.height(2.dp))
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.unlock_requires_live_wallpaper),
-                                fontSize = 11.5.sp,
-                                color = glassColors.textSecondary
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.action_set_live_wallpaper),
-                                fontSize = 11.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = AccentSunset,
-                                modifier = Modifier
-                                    .clickable(role = Role.Button) {
-                                        onSetLiveWallpaperClick()
-                                    }
-                                    .padding(vertical = 2.dp)
-                                    .tutorialTarget("link_set_live_wallpaper")
-                            )
-                        }
+                        Text(
+                            text = stringResource(R.string.unlock_requires_live_wallpaper),
+                            fontSize = 11.5.sp,
+                            color = glassColors.textSecondary
+                        )
+                        Text(
+                            text = stringResource(R.string.action_set_live_wallpaper),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AccentSunset,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .clickable(role = Role.Button) {
+                                    onSetLiveWallpaperClick()
+                                }
+                                .padding(vertical = 4.dp)
+                                .tutorialTarget("link_set_live_wallpaper")
+                        )
                     }
                 }
             }

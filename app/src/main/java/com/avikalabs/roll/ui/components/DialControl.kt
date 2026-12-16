@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -40,6 +42,7 @@ import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.pointerInteropFilter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -110,18 +113,31 @@ fun DialControl(
     durationSeconds: Int,
     onDurationChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    sizeDp: Int = 220
+    sizeDp: Int = 220,
+    compact: Boolean = sizeDp <= 160
 ) {
     val glassColors = LocalGlassColors.current
     val currentAngle = DialMath.secondsToAngle(durationSeconds)
 
     val plainSpeech = DurationFormatter.formatPlainSpeech(durationSeconds)
     val formattedDisplay = DurationFormatter.formatShort(durationSeconds)
+    // Always use the latest value/callback inside the gesture detectors
+    val latestSeconds by rememberUpdatedState(durationSeconds)
+    val latestOnChanged by rememberUpdatedState(onDurationChanged)
+    fun emit(seconds: Int) {
+        if (seconds != latestSeconds) latestOnChanged(seconds)
+    }
+
+    // Centre read-out must fit inside the tick ring, whatever the dial size and font scale
+    val fontScale = LocalDensity.current.fontScale
+    val innerSpaceDp = (sizeDp - 86).coerceAtLeast(24)
+    val fitSp = innerSpaceDp / (formattedDisplay.length * 0.62f) / fontScale
+    val readoutSp = minOf(if (formattedDisplay.length > 5) 24f else 30f, fitSp).coerceAtLeast(9f)
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(8.dp),
+            .padding(if (compact) 2.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // The Circular Dial
@@ -147,8 +163,19 @@ fun DialControl(
                             var rad = atan2(touchOffset.y, touchOffset.x) + (PI / 2.0)
                             if (rad < 0) rad += 2 * PI
                             val deg = (rad * 180.0 / PI).toFloat()
-                            val snappedSeconds = DialMath.angleToSnappedSeconds(deg)
-                            onDurationChanged(snappedSeconds)
+                            emit(DialMath.angleToSnappedSeconds(deg))
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        // Tapping on the ring jumps the handle there (taps on the centre read-out are ignored)
+                        detectTapGestures { pos ->
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val touchOffset = pos - center
+                            val d = touchOffset.getDistance()
+                            if (d < size.width * 0.28f || d > size.width * 0.5f) return@detectTapGestures
+                            var rad = atan2(touchOffset.y, touchOffset.x) + (PI / 2.0)
+                            if (rad < 0) rad += 2 * PI
+                            emit(DialMath.angleToSnappedSeconds((rad * 180.0 / PI).toFloat()))
                         }
                     }
             ) {
@@ -209,20 +236,19 @@ fun DialControl(
                     )
                 }
 
-                // 1m Boundary Label at 3 o'clock
-                val boundaryRad = Math.toRadians(0.0) // 3 o'clock in standard math
-                val labelDist = radius - 24.dp.toPx()
+                // 1m Boundary Label: OUTSIDE the ring, just below 3 o'clock,
+                // so it never overlaps the centre read-out or the handle
                 val boundaryPaint = android.graphics.Paint().apply {
                     color = AccentSunset.toArgb()
-                    textSize = 10.sp.toPx()
+                    textSize = 9.dp.toPx()
                     isAntiAlias = true
                     textAlign = android.graphics.Paint.Align.RIGHT
                     typeface = android.graphics.Typeface.MONOSPACE
                 }
                 drawContext.canvas.nativeCanvas.drawText(
                     "1m",
-                    (center.x + labelDist * cos(boundaryRad)).toFloat() - 4.dp.toPx(),
-                    (center.y + labelDist * sin(boundaryRad)).toFloat() + 4.dp.toPx(),
+                    size.width - 1.dp.toPx(),
+                    center.y + 24.dp.toPx(),
                     boundaryPaint
                 )
 
@@ -266,24 +292,28 @@ fun DialControl(
             ) {
                 Text(
                     text = formattedDisplay,
+                    maxLines = 1,
+                    softWrap = false,
                     style = MonospaceTimerStyle.copy(
                         color = glassColors.textPrimary,
-                        fontSize = if (formattedDisplay.length > 5) 24.sp else 30.sp
+                        fontSize = readoutSp.sp
                     )
                 )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "HOLD TIME",
-                    color = glassColors.textSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    letterSpacing = 1.5.sp
-                )
+                if (!compact) {
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "HOLD TIME",
+                        color = glassColors.textSecondary,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        letterSpacing = 1.5.sp
+                    )
+                }
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(if (compact) 4.dp else 14.dp))
 
         // Preset chips for quick selection & TalkBack accessibility (§7.3.3)
         val presets = listOf(
@@ -295,51 +325,28 @@ fun DialControl(
             3600 to "60m"
         )
 
-        if (sizeDp <= 160) {
-            val row1 = presets.take(3)
-            val row2 = presets.drop(3)
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
+        // Compact (flip card): 2 rows of 3. Large: 1 row of 6. Chips share the width equally,
+        // so they always fit, on any screen width and with large text.
+        val rows = if (compact) presets.chunked(3) else listOf(presets)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            rows.forEach { row ->
                 Row(
-                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    row1.forEach { (secs, label) ->
+                    row.forEach { (secs, label) ->
                         PresetChip(
                             label = label,
                             isSelected = durationSeconds == secs,
-                            onClick = { onDurationChanged(secs) }
+                            onClick = { emit(secs) },
+                            compact = compact,
+                            modifier = Modifier.weight(1f)
                         )
                     }
-                }
-                Row(
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    row2.forEach { (secs, label) ->
-                        PresetChip(
-                            label = label,
-                            isSelected = durationSeconds == secs,
-                            onClick = { onDurationChanged(secs) }
-                        )
-                    }
-                }
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                presets.forEach { (secs, label) ->
-                    PresetChip(
-                        label = label,
-                        isSelected = durationSeconds == secs,
-                        onClick = { onDurationChanged(secs) }
-                    )
                 }
             }
         }
@@ -350,7 +357,9 @@ fun DialControl(
 private fun PresetChip(
     label: String,
     isSelected: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    compact: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val glassColors = LocalGlassColors.current
     val fill = if (isSelected) AccentSunset else glassColors.glassFill
@@ -358,9 +367,9 @@ private fun PresetChip(
     val borderColor = if (isSelected) AccentSunset else glassColors.glassBorder
 
     Box(
-        modifier = Modifier
-            .padding(horizontal = 3.dp, vertical = 4.dp)
-            .height(36.dp)
+        modifier = modifier
+            .padding(horizontal = if (compact) 2.dp else 3.dp, vertical = if (compact) 2.dp else 4.dp)
+            .height(if (compact) 30.dp else 36.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(fill)
             .border(1.dp, borderColor, RoundedCornerShape(8.dp))
@@ -369,13 +378,15 @@ private fun PresetChip(
                 indication = null,
                 role = Role.Button
             ) { onClick() }
-            .padding(horizontal = 10.dp),
+            .padding(horizontal = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = label,
+            maxLines = 1,
+            softWrap = false,
             color = textColor,
-            fontSize = 12.sp,
+            fontSize = if (compact) 11.sp else 12.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
         )

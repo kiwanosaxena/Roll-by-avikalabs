@@ -67,8 +67,9 @@ class RollRepository private constructor(
 
         // If this was the first item added and no work was scheduled, apply wallpaper and schedule
         if (existing.isEmpty() && items.isNotEmpty()) {
-            val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
             applyCurrentWallpaper(target, 0)
+            // Read settings AFTER the (slow) wallpaper step, in case the user changed them meanwhile
+            val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
             if (!(target == WallpaperTarget.LOCK && config.autoChangeOnUnlock)) {
                 val duration = getItemDuration(items.first(), config)
                 val nextTime = System.currentTimeMillis() + (duration * 1000L)
@@ -159,8 +160,41 @@ class RollRepository private constructor(
     suspend fun updateItemDuration(itemId: String, durationSeconds: Int) = withContext(Dispatchers.IO) {
         val items = dao.getItemsByTargetSync(WallpaperTarget.HOME) + dao.getItemsByTargetSync(WallpaperTarget.LOCK)
         val item = items.find { it.id == itemId } ?: return@withContext
+        if (item.durationSeconds == durationSeconds) return@withContext
         val updated = item.copy(durationSeconds = durationSeconds)
         dao.updateItem(updated)
+
+        // If this photo is the one on screen right now, restart its countdown with the new time
+        val target = item.target
+        val config = dao.getRotationConfigSync(target) ?: return@withContext
+        val targetItems = dao.getItemsByTargetSync(target)
+        if (targetItems.isEmpty()) return@withContext
+        val showing = targetItems[config.currentIndex.coerceIn(0, targetItems.size - 1)]
+        val unlockMode = target == WallpaperTarget.LOCK && config.autoChangeOnUnlock
+        if (showing.id == itemId && config.durationMode == DurationMode.PER_ITEM &&
+            !unlockMode && config.nextScheduledAt != null
+        ) {
+            val nextTime = System.currentTimeMillis() + (durationSeconds * 1000L)
+            dao.updateNextScheduledAt(target, nextTime)
+            scheduler.scheduleNextRotation(target, durationSeconds)
+        }
+    }
+
+    /**
+     * Saves the Global timer value without overwriting each photo's own timing
+     * (used when the user turns the dial in Global mode and taps Next).
+     */
+    suspend fun saveGlobalDuration(target: WallpaperTarget, durationSeconds: Int) = withContext(Dispatchers.IO) {
+        val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
+        if (config.durationMode == DurationMode.GLOBAL && config.globalDurationSeconds == durationSeconds) return@withContext
+        val updatedConfig = config.copy(durationMode = DurationMode.GLOBAL, globalDurationSeconds = durationSeconds)
+        dao.saveRotationConfig(updatedConfig)
+        val unlockMode = target == WallpaperTarget.LOCK && updatedConfig.autoChangeOnUnlock
+        if (!unlockMode && dao.getItemsByTargetSync(target).isNotEmpty() && config.nextScheduledAt != null) {
+            val nextTime = System.currentTimeMillis() + (durationSeconds * 1000L)
+            dao.updateNextScheduledAt(target, nextTime)
+            scheduler.scheduleNextRotation(target, durationSeconds)
+        }
     }
 
     suspend fun applyGlobalDuration(target: WallpaperTarget, durationSeconds: Int) = withContext(Dispatchers.IO) {
@@ -227,7 +261,21 @@ class RollRepository private constructor(
     }
 
     suspend fun reorderItems(target: WallpaperTarget, reorderedList: List<WallpaperItem>) = withContext(Dispatchers.IO) {
+        // Remember which photo is on screen so the "Now" marker and the next photo stay correct
+        val before = dao.getItemsByTargetSync(target)
+        val config = dao.getRotationConfigSync(target)
+        val showingId = if (config != null && before.isNotEmpty()) {
+            before[config.currentIndex.coerceIn(0, before.size - 1)].id
+        } else null
+
         dao.updateItemOrder(target, reorderedList)
+
+        if (showingId != null) {
+            val newIndex = reorderedList.indexOfFirst { it.id == showingId }
+            if (newIndex >= 0 && newIndex != config?.currentIndex) {
+                dao.updateCurrentIndex(target, newIndex)
+            }
+        }
     }
 
     suspend fun removeItem(itemId: String, target: WallpaperTarget) = withContext(Dispatchers.IO) {
@@ -313,16 +361,19 @@ class RollRepository private constructor(
             }
         }
 
+        // Re-read settings after the (slow) wallpaper step, in case the user changed them meanwhile
+        val latestConfig = dao.getRotationConfigSync(target) ?: config
+
         if (success && itemToApply != null) {
             // If target is Lock with unlock trigger, don't schedule duration work
-            if (target == WallpaperTarget.LOCK && config.autoChangeOnUnlock) {
+            if (target == WallpaperTarget.LOCK && latestConfig.autoChangeOnUnlock) {
                 dao.updateNextScheduledAt(target, null)
                 return@withContext true
             }
 
             // Reschedule duration-based work
             if (isScheduledTrigger) {
-                val duration = getItemDuration(itemToApply, config)
+                val duration = getItemDuration(itemToApply, latestConfig)
                 val nextTime = System.currentTimeMillis() + (duration * 1000L)
                 dao.updateNextScheduledAt(target, nextTime)
                 scheduler.scheduleNextRotation(target, duration)
@@ -330,7 +381,7 @@ class RollRepository private constructor(
             return@withContext true
         } else {
             // If all items failed, reschedule fallback check if scheduled
-            if (isScheduledTrigger && !(target == WallpaperTarget.LOCK && config.autoChangeOnUnlock)) {
+            if (isScheduledTrigger && !(target == WallpaperTarget.LOCK && latestConfig.autoChangeOnUnlock)) {
                 val duration = 900
                 val nextTime = System.currentTimeMillis() + (duration * 1000L)
                 dao.updateNextScheduledAt(target, nextTime)
@@ -360,10 +411,15 @@ class RollRepository private constructor(
         val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
         val validIndex = config.currentIndex.coerceIn(0, items.size - 1)
         val success = applyCurrentWallpaper(target, validIndex)
+        if (!success) {
+            // Photo on screen is gone: move on to the next photo that still opens (also schedules the timer)
+            return@withContext advanceRotation(target, isScheduledTrigger = true)
+        }
 
-        if (!(target == WallpaperTarget.LOCK && config.autoChangeOnUnlock)) {
+        val latestConfig = dao.getRotationConfigSync(target) ?: config
+        if (!(target == WallpaperTarget.LOCK && latestConfig.autoChangeOnUnlock)) {
             val currentItem = items[validIndex]
-            val duration = getItemDuration(currentItem, config)
+            val duration = getItemDuration(currentItem, latestConfig)
             val nextTime = System.currentTimeMillis() + (duration * 1000L)
             dao.updateNextScheduledAt(target, nextTime)
             scheduler.scheduleNextRotation(target, duration)

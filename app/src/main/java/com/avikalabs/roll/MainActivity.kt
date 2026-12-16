@@ -401,15 +401,15 @@ fun MainAppContent(
             contentColor = glassColors.textPrimary,
             snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
-                if (currentRoute != NavRoutes.PRIVACY_POLICY) {
+                if (currentRoute != NavRoutes.PRIVACY_POLICY && currentRoute != NavRoutes.LICENSES) {
                     RollTopAppBar(
                         currentRoute = currentRoute,
                         activeTarget = uiState.activeTarget,
                         selectedCount = if (uiState.activeTarget == WallpaperTarget.HOME) uiState.homeItems.size else uiState.lockItems.size,
-                        onNavigateBack = { navController.popBackStack() },
+                        onNavigateBack = { navController.safePopBackFrom(currentRoute) },
                         onNavigateSettings = {
                             if (currentRoute != NavRoutes.SETTINGS) {
-                                navController.navigate(NavRoutes.SETTINGS)
+                                navController.safeNavigateFrom(currentRoute, NavRoutes.SETTINGS)
                             }
                         }
                     )
@@ -420,7 +420,8 @@ fun MainAppContent(
                 val hasAnyPhotos = uiState.totalItemCount > 0
                 val showBottomNav = hasAnyPhotos &&
                         currentRoute != NavRoutes.SETTINGS &&
-                        currentRoute != NavRoutes.PRIVACY_POLICY
+                        currentRoute != NavRoutes.PRIVACY_POLICY &&
+                        currentRoute != NavRoutes.LICENSES
 
                 AnimatedVisibility(
                     visible = showBottomNav,
@@ -485,9 +486,9 @@ fun MainAppContent(
                         onNextClick = {
                             if (uiState.activeTarget == WallpaperTarget.LOCK && activeConfig.autoChangeOnUnlock && isLiveWallpaperActive) {
                                 // Skip Duration setup per PRD §6 & §7.2
-                                navController.navigate(NavRoutes.THE_ROLL)
+                                navController.safeNavigateFrom(NavRoutes.PICKER, NavRoutes.THE_ROLL)
                             } else {
-                                navController.navigate(NavRoutes.durationSetup(uiState.activeTarget))
+                                navController.safeNavigateFrom(NavRoutes.PICKER, NavRoutes.durationSetup(uiState.activeTarget))
                             }
                         }
                     )
@@ -511,7 +512,8 @@ fun MainAppContent(
                         onDurationModeChanged = { viewModel.setDurationMode(target, it) },
                         onItemDurationChanged = { id, dur -> viewModel.updateItemDuration(id, dur) },
                         onApplyGlobalDuration = { dur -> viewModel.applyGlobalDuration(target, dur) },
-                        onNextClick = { navController.navigate(NavRoutes.THE_ROLL) }
+                        onSaveGlobalDuration = { dur -> viewModel.saveGlobalDuration(target, dur) },
+                        onNextClick = { navController.safeNavigateFrom(NavRoutes.DURATION_SETUP, NavRoutes.THE_ROLL) }
                     )
                 }
 
@@ -529,7 +531,7 @@ fun MainAppContent(
                         onReorderItems = { viewModel.reorderItems(uiState.activeTarget, it) },
                         onRemoveItem = { viewModel.removeItem(it, uiState.activeTarget) },
                         onAddFrameClick = { showActionSheet = true },
-                        onExecuteClick = { viewModel.executeRollSetup(uiState.activeTarget) }
+                        onExecuteClick = { onResult -> viewModel.executeRollSetup(uiState.activeTarget, onResult) }
                     )
                 }
 
@@ -540,8 +542,8 @@ fun MainAppContent(
                         onThemeModeChanged = { viewModel.setThemeMode(it) },
                         homeDoubleTapEnabled = uiState.homeDoubleTapEnabled,
                         onHomeDoubleTapToggle = { viewModel.setHomeDoubleTapEnabled(it) },
-                        onNavigatePrivacyPolicy = { navController.navigate(NavRoutes.PRIVACY_POLICY) },
-                        onNavigateLicenses = { navController.navigate(NavRoutes.LICENSES) },
+                        onNavigatePrivacyPolicy = { navController.safeNavigateFrom(NavRoutes.SETTINGS, NavRoutes.PRIVACY_POLICY) },
+                        onNavigateLicenses = { navController.safeNavigateFrom(NavRoutes.SETTINGS, NavRoutes.LICENSES) },
                         onResetTutorials = { viewModel.resetTutorials() }
                     )
                 }
@@ -549,14 +551,14 @@ fun MainAppContent(
                 // LICENSES SCREEN
                 composable(NavRoutes.LICENSES) {
                     LicensesScreen(
-                        onNavigateBack = { navController.popBackStack() }
+                        onNavigateBack = { navController.safePopBackFrom(NavRoutes.LICENSES) }
                     )
                 }
 
                 // PRIVACY POLICY SCREEN
                 composable(NavRoutes.PRIVACY_POLICY) {
                     PrivacyPolicyScreen(
-                        onNavigateBack = { navController.popBackStack() }
+                        onNavigateBack = { navController.safePopBackFrom(NavRoutes.PRIVACY_POLICY) }
                     )
                 }
             }
@@ -745,3 +747,24 @@ fun RollBottomNavigation(
         }
     }
 }
+
+/**
+ * Navigates only if the user is still on [fromRoute]. A fast double-tap fires the click twice
+ * before the screen redraws; the second tap sees the new destination and is ignored.
+ */
+fun androidx.navigation.NavController.safeNavigateFrom(fromRoute: String?, toRoute: String) {
+    if (fromRoute != null && currentDestination?.route == fromRoute) {
+        navigate(toRoute)
+    }
+}
+
+/**
+ * Goes back only if the user is still on [fromRoute] and there is a screen to go back to,
+ * so a double-tap on a back arrow can never pop past the first screen (blank app).
+ */
+fun androidx.navigation.NavController.safePopBackFrom(fromRoute: String?) {
+    if (fromRoute != null && currentDestination?.route == fromRoute && previousBackStackEntry != null) {
+        popBackStack()
+    }
+}
+

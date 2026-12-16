@@ -14,6 +14,7 @@ import com.avikalabs.roll.data.model.WallpaperItem
 import com.avikalabs.roll.data.model.WallpaperTarget
 import com.avikalabs.roll.data.repository.RollRepository
 import com.avikalabs.roll.wallpaper.WallpaperApplier
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class RollUiState(
     val activeTarget: WallpaperTarget = WallpaperTarget.HOME,
@@ -109,13 +111,14 @@ class RollViewModel(
 
     fun markTipSetFinished(tipSetId: String) {
         viewModelScope.launch {
-            repository.markTipSetFinished(tipSetId)
+            // Finish saving even if the user leaves the app right after tapping "Got it"
+            withContext(NonCancellable) { repository.markTipSetFinished(tipSetId) }
         }
     }
 
     fun setTutorialsDisabled(disabled: Boolean) {
         viewModelScope.launch {
-            repository.setTutorialsDisabled(disabled)
+            withContext(NonCancellable) { repository.setTutorialsDisabled(disabled) }
         }
     }
 
@@ -139,9 +142,17 @@ class RollViewModel(
             val existing = if (target == WallpaperTarget.HOME) uiState.value.homeItems else uiState.value.lockItems
             var startSortIndex = (existing.maxOfOrNull { it.sortIndex } ?: -1) + 1
 
+            // Skip photos that are already in this roll, and duplicates within this pick
+            val existingUris = existing.map { it.uri }.toHashSet()
+            val freshUris = uris.distinctBy { it.toString() }.filter { it.toString() !in existingUris }
+            if (freshUris.isEmpty()) {
+                if (uris.isNotEmpty()) _bannerMessage.value = "Those photos are already in your roll."
+                return@launch
+            }
+
             // Persist read permission if available
             val resolver = getApplication<Application>().contentResolver
-            uris.forEach { uri ->
+            freshUris.forEach { uri ->
                 try {
                     resolver.takePersistableUriPermission(
                         uri,
@@ -150,7 +161,7 @@ class RollViewModel(
                 } catch (_: Exception) {}
             }
 
-            val newItems = uris.map { uri ->
+            val newItems = freshUris.map { uri ->
                 WallpaperItem(
                     uri = uri.toString(),
                     target = target,
@@ -185,6 +196,12 @@ class RollViewModel(
     fun applyGlobalDuration(target: WallpaperTarget, durationSeconds: Int) {
         viewModelScope.launch {
             repository.applyGlobalDuration(target, durationSeconds)
+        }
+    }
+
+    fun saveGlobalDuration(target: WallpaperTarget, durationSeconds: Int) {
+        viewModelScope.launch {
+            repository.saveGlobalDuration(target, durationSeconds)
         }
     }
 
@@ -230,11 +247,13 @@ class RollViewModel(
         }
     }
 
-    fun executeRollSetup(target: WallpaperTarget, onDone: () -> Unit = {}) {
+    fun executeRollSetup(target: WallpaperTarget, onResult: (Boolean) -> Unit = {}) {
         viewModelScope.launch {
-            repository.executeRollSetup(target)
-            _bannerMessage.value = "Roll set."
-            onDone()
+            val success = repository.executeRollSetup(target)
+            if (!success) {
+                _bannerMessage.value = "Couldn't set the wallpaper. The photos in this roll may have been deleted or moved."
+            }
+            onResult(success)
         }
     }
 }

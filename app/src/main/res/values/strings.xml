@@ -69,7 +69,7 @@
     <string name="about_contact">avikalabs@gmail.com</string>
     <string name="about_privacy_policy">Privacy Policy</string>
     <string name="action_view_online">View online</string>
-    <string name="privacy_policy_body">Effective date: December 15, 2026 · Developer: Avikalabs · Contact: avikalabs@gmail.com
+    <string name="privacy_policy_body">"Effective date: December 15, 2026 · Developer: Avikalabs · Contact: avikalabs@gmail.com
 
 # Privacy Policy for Roll
 
@@ -134,7 +134,7 @@ If this policy changes, we will update this page and the effective date above. S
 
 ## Contact us
 
-If you have any questions about this policy or about Roll, email **avikalabs@gmail.com**.</string>
+If you have any questions about this policy or about Roll, email **avikalabs@gmail.com**."</string>
 
     <!-- Coach Mark Tutorial Strings -->
     <string name="tutorial_btn_next">Next</string>

@@ -144,6 +144,11 @@ class RollLiveWallpaperService : WallpaperService() {
                 )
             }
 
+            if (bitmap == null && currentBitmap != null) {
+                // Photo was deleted or can't be opened: keep showing the last good photo instead of a black screen
+                renderToSurface(currentBitmap)
+                return
+            }
             currentBitmap = bitmap
             lastRenderedUri = uri
             renderToSurface(bitmap)

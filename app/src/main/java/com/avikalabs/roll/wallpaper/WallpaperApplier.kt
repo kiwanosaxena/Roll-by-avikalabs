@@ -60,8 +60,9 @@ object WallpaperApplier {
         // Do NOT call wallpaperManager.setBitmap(FLAG_SYSTEM) because setting a static bitmap
         // on FLAG_SYSTEM causes Android to unset and destroy the active Live Wallpaper!
         if (target == WallpaperTarget.HOME && isLiveWallpaperActive(context)) {
-            // RollLiveWallpaperService is running and renders automatically via Flow updates
-            return true
+            // RollLiveWallpaperService is running and renders automatically via Flow updates.
+            // Only report success if the photo can still be opened, so deleted photos get skipped.
+            return isImageReadable(context, imageUriString)
         }
 
         return try {
@@ -83,6 +84,19 @@ object WallpaperApplier {
             true
         } catch (e: Exception) {
             e.printStackTrace()
+            false
+        }
+    }
+
+    /** True if the photo still exists and is a real image (reads only its size, not the pixels). */
+    fun isImageReadable(context: Context, imageUriString: String): Boolean {
+        return try {
+            val options = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val stream = context.contentResolver.openInputStream(Uri.parse(imageUriString)) ?: return false
+            // With inJustDecodeBounds the call returns null by design; the size lands in options
+            stream.use { android.graphics.BitmapFactory.decodeStream(it, null, options) }
+            options.outWidth > 0 && options.outHeight > 0
+        } catch (e: Exception) {
             false
         }
     }
