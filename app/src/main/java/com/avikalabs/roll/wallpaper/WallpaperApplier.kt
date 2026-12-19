@@ -85,6 +85,29 @@ object WallpaperApplier {
         } catch (e: Exception) {
             e.printStackTrace()
             false
+        } catch (e: OutOfMemoryError) {
+            // A huge photo must never crash the app: skip it instead
+            false
+        }
+    }
+
+    /**
+     * Loads a photo already shrunk and centre-cropped to exactly [width] x [height]
+     * (the live wallpaper's own size). Done once per photo, in the background, so drawing
+     * it later is a quick 1:1 copy. Returns null if the photo can't be opened.
+     */
+    fun loadScreenSizedBitmap(context: Context, imageUriString: String, width: Int, height: Int): Bitmap? {
+        if (width <= 0 || height <= 0) return null
+        return try {
+            val decoded = decodeSampledBitmapFromUri(context, Uri.parse(imageUriString), width, height)
+                ?: return null
+            val cropped = centerCropBitmap(decoded, width, height)
+            if (cropped !== decoded) decoded.recycle() // free the large decode straight away
+            cropped
+        } catch (e: Exception) {
+            null
+        } catch (e: OutOfMemoryError) {
+            null
         }
     }
 
@@ -152,6 +175,8 @@ object WallpaperApplier {
             BitmapFactory.decodeStream(inputStream, null, options)
         } catch (e: Exception) {
             e.printStackTrace()
+            null
+        } catch (e: OutOfMemoryError) {
             null
         } finally {
             inputStream?.close()

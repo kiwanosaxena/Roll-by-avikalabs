@@ -343,6 +343,14 @@ fun SettingsScreen(
                                 fontSize = 11.sp,
                                 color = glassColors.textSecondary.copy(alpha = 0.6f)
                             )
+                        } else {
+                            // Phones with "double tap to turn off screen" lock before Roll sees the tap
+                            Text(
+                                text = stringResource(R.string.double_tap_lock_conflict_hint),
+                                fontSize = 11.sp,
+                                color = glassColors.textSecondary,
+                                modifier = Modifier.testTag("double_tap_conflict_hint")
+                            )
                         }
                     }
                 }

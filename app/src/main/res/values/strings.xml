@@ -65,6 +65,7 @@
     <string name="btn_set_live_wallpaper">Set as live wallpaper</string>
     <string name="double_tap_to_change">Double tap to change wallpaper</string>
     <string name="double_tap_disabled_hint">Set Roll as your live wallpaper first</string>
+    <string name="double_tap_lock_conflict_hint">Won\'t work if \"Double tap to turn off screen\" is on in your phone\'s settings.</string>
     <string name="about_product_of">A product of Avikalabs.</string>
     <string name="about_contact">avikalabs@gmail.com</string>
     <string name="about_privacy_policy">Privacy Policy</string>
