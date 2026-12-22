@@ -43,6 +43,7 @@ import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -69,8 +70,10 @@ import com.avikalabs.roll.ui.components.DurationFormatter
 import com.avikalabs.roll.ui.components.GlassBox
 import com.avikalabs.roll.ui.components.GlassButton
 import com.avikalabs.roll.ui.theme.AccentSunset
+import com.avikalabs.roll.ui.theme.DayDialogSolid
 import com.avikalabs.roll.ui.theme.LocalGlassColors
 import com.avikalabs.roll.ui.theme.MonospaceBadgeStyle
+import com.avikalabs.roll.ui.theme.NightDialogSolid
 import com.avikalabs.roll.ui.tutorial.LocalTutorialState
 import com.avikalabs.roll.ui.tutorial.tutorialTarget
 
@@ -90,14 +93,14 @@ fun DurationSetupScreen(
     val tutorialState = LocalTutorialState.current
     var selectedMode by remember(config.durationMode) { mutableStateOf(config.durationMode) }
     var globalDuration by remember(config.globalDurationSeconds) { mutableIntStateOf(config.globalDurationSeconds) }
-    var showConfirmDialog by remember { mutableStateOf(false) }
+    var showConfirmDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(showConfirmDialog) {
         tutorialState.isDialogActive = showConfirmDialog
     }
 
-    // Map of flipped state per item ID for 3D flip card
-    val flippedStates = remember { mutableStateMapOf<String, Boolean>() }
+    // Remembered through rotation: ids of the cards currently showing their timer dial
+    var flippedIds by rememberSaveable { mutableStateOf(listOf<String>()) }
 
     Column(
         modifier = modifier
@@ -125,11 +128,11 @@ fun DurationSetupScreen(
                     modifier = Modifier.fillMaxSize()
                 ) {
                     itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
-                        val isFlipped = flippedStates[item.id] ?: false
+                        val isFlipped = item.id in flippedIds
                         FlipCardItem(
                             item = item,
                             isFlipped = isFlipped,
-                            onFlip = { flippedStates[item.id] = !isFlipped },
+                            onFlip = { flippedIds = if (isFlipped) flippedIds - item.id else flippedIds + item.id },
                             onDurationChanged = { newDuration ->
                                 onItemDurationChanged(item.id, newDuration)
                             },
@@ -269,7 +272,7 @@ fun DurationSetupScreen(
                     Text("Cancel", color = glassColors.textSecondary)
                 }
             },
-            containerColor = glassColors.glassFillElevated
+            containerColor = if (glassColors.isDark) NightDialogSolid else DayDialogSolid
         )
     }
 }

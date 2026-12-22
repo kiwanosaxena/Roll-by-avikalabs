@@ -47,6 +47,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,8 +82,10 @@ import com.avikalabs.roll.ui.components.GlassBox
 import com.avikalabs.roll.ui.components.GlassButton
 import com.avikalabs.roll.ui.components.GlassSegmentedToggle
 import com.avikalabs.roll.ui.theme.AccentSunset
+import com.avikalabs.roll.ui.theme.DayDialogSolid
 import com.avikalabs.roll.ui.theme.LocalGlassColors
 import com.avikalabs.roll.ui.theme.MonospaceBadgeStyle
+import com.avikalabs.roll.ui.theme.NightDialogSolid
 import com.avikalabs.roll.ui.tutorial.LocalTutorialState
 import com.avikalabs.roll.ui.tutorial.tutorialTarget
 import java.util.Collections
@@ -110,7 +113,7 @@ fun TheRollScreen(
     var rowHeightPx by remember { mutableFloatStateOf(0f) }
     val rowSpacingPx = with(LocalDensity.current) { 8.dp.toPx() }
     val step = (if (rowHeightPx > 0f) rowHeightPx else 180f) + rowSpacingPx
-    var showRollSetDialog by remember { mutableStateOf(false) }
+    var showRollSetDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(showRollSetDialog) {
         tutorialState.isDialogActive = showRollSetDialog
@@ -603,6 +606,8 @@ fun RollSetDialog(
             modifier = Modifier
                 .fillMaxWidth(0.92f)
                 .clip(RoundedCornerShape(24.dp))
+                // Solid background so the list behind never shows through the text
+                .background(if (glassColors.isDark) NightDialogSolid else DayDialogSolid, RoundedCornerShape(24.dp))
                 .border(1.5.dp, AccentSunset.copy(alpha = 0.5f), RoundedCornerShape(24.dp))
                 .testTag("dialog_roll_set"),
             shape = RoundedCornerShape(24.dp),

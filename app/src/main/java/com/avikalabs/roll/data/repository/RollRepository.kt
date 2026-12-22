@@ -18,6 +18,8 @@ import com.avikalabs.roll.wallpaper.WallpaperApplier
 import com.avikalabs.roll.worker.RotationScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
@@ -27,6 +29,21 @@ class RollRepository private constructor(
     private val preferences: RollPreferences,
     private val scheduler: RotationScheduler
 ) {
+
+    /**
+     * Only one change to "which photo is showing" runs at a time. Widget taps, timers,
+     * double taps, unlocks and edits can arrive at the same moment; without this, two of
+     * them read the same current photo and one change is lost (or the Now marker and the
+     * wallpaper disagree).
+     */
+    private val rotationMutex = Mutex()
+
+    suspend fun addItems(items: List<WallpaperItem>) = rotationMutex.withLock { addItemsUnlocked(items) }
+    suspend fun reorderItems(target: WallpaperTarget, reorderedList: List<WallpaperItem>) = rotationMutex.withLock { reorderItemsUnlocked(target, reorderedList) }
+    suspend fun removeItem(itemId: String, target: WallpaperTarget) = rotationMutex.withLock { removeItemUnlocked(itemId, target) }
+    suspend fun advanceRotation(target: WallpaperTarget, isScheduledTrigger: Boolean): Boolean = rotationMutex.withLock { advanceRotationUnlocked(target, isScheduledTrigger) }
+    suspend fun applyCurrentWallpaper(target: WallpaperTarget, index: Int): Boolean = rotationMutex.withLock { applyCurrentWallpaperUnlocked(target, index) }
+    suspend fun executeRollSetup(target: WallpaperTarget): Boolean = rotationMutex.withLock { executeRollSetupUnlocked(target) }
 
     val themeModeFlow: Flow<ThemeMode> = preferences.themeModeFlow
     val homeDoubleTapEnabledFlow: Flow<Boolean> = preferences.homeDoubleTapEnabledFlow
@@ -55,7 +72,7 @@ class RollRepository private constructor(
     }
     suspend fun isHomeDoubleTapEnabledSync(): Boolean = preferences.isHomeDoubleTapEnabledSync()
 
-    suspend fun addItems(items: List<WallpaperItem>) = withContext(Dispatchers.IO) {
+    private suspend fun addItemsUnlocked(items: List<WallpaperItem>) = withContext(Dispatchers.IO) {
         if (items.isEmpty()) return@withContext
 
         val target = items.first().target
@@ -67,7 +84,7 @@ class RollRepository private constructor(
 
         // If this was the first item added and no work was scheduled, apply wallpaper and schedule
         if (existing.isEmpty() && items.isNotEmpty()) {
-            applyCurrentWallpaper(target, 0)
+            applyCurrentWallpaperUnlocked(target, 0)
             // Read settings AFTER the (slow) wallpaper step, in case the user changed them meanwhile
             val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
             if (!(target == WallpaperTarget.LOCK && config.autoChangeOnUnlock)) {
@@ -260,7 +277,7 @@ class RollRepository private constructor(
         }
     }
 
-    suspend fun reorderItems(target: WallpaperTarget, reorderedList: List<WallpaperItem>) = withContext(Dispatchers.IO) {
+    private suspend fun reorderItemsUnlocked(target: WallpaperTarget, reorderedList: List<WallpaperItem>) = withContext(Dispatchers.IO) {
         // Remember which photo is on screen so the "Now" marker and the next photo stay correct
         val before = dao.getItemsByTargetSync(target)
         val config = dao.getRotationConfigSync(target)
@@ -278,7 +295,7 @@ class RollRepository private constructor(
         }
     }
 
-    suspend fun removeItem(itemId: String, target: WallpaperTarget) = withContext(Dispatchers.IO) {
+    private suspend fun removeItemUnlocked(itemId: String, target: WallpaperTarget) = withContext(Dispatchers.IO) {
         val currentItems = dao.getItemsByTargetSync(target)
         val removedItem = currentItems.find { it.id == itemId }
         val removedIndex = currentItems.indexOfFirst { it.id == itemId }
@@ -331,7 +348,7 @@ class RollRepository private constructor(
      * If isScheduledTrigger is true, calculates next scheduled time and reschedules.
      * If false (e.g. manual skip from Widget or Live Wallpaper double-tap), maintains running schedule per PRD §7.5.
      */
-    suspend fun advanceRotation(target: WallpaperTarget, isScheduledTrigger: Boolean): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun advanceRotationUnlocked(target: WallpaperTarget, isScheduledTrigger: Boolean): Boolean = withContext(Dispatchers.IO) {
         val items = dao.getItemsByTargetSync(target)
         if (items.isEmpty()) {
             scheduler.cancelRotation(target)
@@ -391,7 +408,7 @@ class RollRepository private constructor(
         }
     }
 
-    suspend fun applyCurrentWallpaper(target: WallpaperTarget, index: Int): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun applyCurrentWallpaperUnlocked(target: WallpaperTarget, index: Int): Boolean = withContext(Dispatchers.IO) {
         val items = dao.getItemsByTargetSync(target)
         if (items.isEmpty()) return@withContext false
         val validIndex = index.coerceIn(0, items.size - 1)
@@ -403,17 +420,17 @@ class RollRepository private constructor(
         success
     }
 
-    suspend fun executeRollSetup(target: WallpaperTarget): Boolean = withContext(Dispatchers.IO) {
+    private suspend fun executeRollSetupUnlocked(target: WallpaperTarget): Boolean = withContext(Dispatchers.IO) {
         val items = dao.getItemsByTargetSync(target)
         if (items.isEmpty()) return@withContext false
 
         ensureConfigExists(target)
         val config = dao.getRotationConfigSync(target) ?: RotationConfig(target)
         val validIndex = config.currentIndex.coerceIn(0, items.size - 1)
-        val success = applyCurrentWallpaper(target, validIndex)
+        val success = applyCurrentWallpaperUnlocked(target, validIndex)
         if (!success) {
             // Photo on screen is gone: move on to the next photo that still opens (also schedules the timer)
-            return@withContext advanceRotation(target, isScheduledTrigger = true)
+            return@withContext advanceRotationUnlocked(target, isScheduledTrigger = true)
         }
 
         val latestConfig = dao.getRotationConfigSync(target) ?: config

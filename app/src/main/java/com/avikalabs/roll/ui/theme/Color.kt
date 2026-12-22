@@ -24,6 +24,10 @@ val NightGlassFill = Color(0xFF1E232D).copy(alpha = 0.55f)
 val NightGlassBorder = Color.White.copy(alpha = 0.10f)
 val NightGlassFillElevated = Color(0xFF262D3B).copy(alpha = 0.75f)
 
+// Solid (non-see-through) backgrounds for pop-ups, so the screen behind never shows through the text
+val DayDialogSolid = Color(0xFFFBF1E3)
+val NightDialogSolid = Color(0xFF262D3B)
+
 val NightTextPrimary = Color(0xFFEDEAE2)
 val NightTextSecondary = Color(0xFF9AA3AE)
 
