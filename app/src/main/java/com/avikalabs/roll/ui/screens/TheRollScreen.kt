@@ -11,12 +11,15 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -383,7 +386,8 @@ private fun RollRowItem(
                         text = "Frame ${index + 1}",
                         fontSize = 14.sp,
                         fontWeight = if (isShowingNow) FontWeight.Bold else FontWeight.Medium,
-                        color = glassColors.textPrimary
+                        color = glassColors.textPrimary,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isShowingNow) {
                         Spacer(modifier = Modifier.width(6.dp))
@@ -397,7 +401,9 @@ private fun RollRowItem(
                                 text = "NOW",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = AccentSunset
+                                color = AccentSunset,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -477,7 +483,7 @@ private fun AddFrameBottomTile(onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .padding(top = 4.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(
@@ -489,7 +495,7 @@ private fun AddFrameBottomTile(onClick: () -> Unit) {
             .tutorialTarget("the_roll_add_frame_tile"),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.matchParentSize()) {
             val strokeWidth = 1.5.dp.toPx()
             val stroke = Stroke(
                 width = strokeWidth,
@@ -534,12 +540,12 @@ private fun PlaybackOrderToggle(
     GlassBox(
         modifier = modifier
             .fillMaxWidth()
-            .height(42.dp)
+            .heightIn(min = 42.dp)
             .padding(3.dp),
         shape = RoundedCornerShape(21.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val orders = listOf(
@@ -552,7 +558,8 @@ private fun PlaybackOrderToggle(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp)
+                        .fillMaxHeight()
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(18.dp))
                         .background(if (isSelected) AccentSunset else Color.Transparent)
                         .clickable(

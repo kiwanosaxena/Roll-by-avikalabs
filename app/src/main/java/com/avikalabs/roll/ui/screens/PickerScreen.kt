@@ -227,7 +227,12 @@ fun PhotoGrid(
     modifier: Modifier = Modifier
 ) {
     LazyVerticalGrid(
-        columns = GridCells.Fixed(2),
+        columns = if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) {
+            // Tablets / foldables (smallest side 600dp+, either way round): as many columns as fit, so cards stay a sensible size
+            GridCells.Adaptive(minSize = 170.dp)
+        } else {
+            GridCells.Fixed(2) // phones: two columns at every text size
+        },
         contentPadding = PaddingValues(bottom = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),

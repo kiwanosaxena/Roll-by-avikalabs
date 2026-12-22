@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -285,8 +286,9 @@ fun DialControl(
                 )
             }
 
-            // Center readout display
-            Column(
+            // Center readout display (left out when the dial is too small to hold it, e.g. a
+            // small card with very large text; the highlighted chip and the card badge show the time)
+            if (sizeDp >= 96) Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center
             ) {
@@ -325,9 +327,14 @@ fun DialControl(
             3600 to "60m"
         )
 
-        // Compact (flip card): 2 rows of 3. Large: 1 row of 6. Chips share the width equally,
-        // so they always fit, on any screen width and with large text.
-        val rows = if (compact) presets.chunked(3) else listOf(presets)
+        // Compact (flip card): up to 3 per row. Large: up to 6 per row. With large text or a
+        // narrow screen the chips reflow into more rows (3, 2 or 1 per row) so labels are never cut.
+        androidx.compose.foundation.layout.BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val labelSp = if (compact) 11f else 12f
+        val chipNeedsDp = 3 * 0.62f * labelSp * fontScale + 4f + (if (compact) 4f else 6f) + 6f
+        val fit = (maxWidth.value / chipNeedsDp).toInt()
+        val perRow = listOf(6, 3, 2, 1).first { it <= fit.coerceAtLeast(1) && it <= (if (compact) 3 else 6) }
+        val rows = presets.chunked(perRow)
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -350,6 +357,7 @@ fun DialControl(
                 }
             }
         }
+        }
     }
 }
 
@@ -369,7 +377,7 @@ private fun PresetChip(
     Box(
         modifier = modifier
             .padding(horizontal = if (compact) 2.dp else 3.dp, vertical = if (compact) 2.dp else 4.dp)
-            .height(if (compact) 30.dp else 36.dp)
+            .heightIn(min = if (compact) 30.dp else 36.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(fill)
             .border(1.dp, borderColor, RoundedCornerShape(8.dp))

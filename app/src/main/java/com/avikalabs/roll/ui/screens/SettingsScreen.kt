@@ -13,11 +13,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -129,7 +132,8 @@ fun SettingsScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(42.dp)
+                        .height(IntrinsicSize.Min)
+                        .heightIn(min = 42.dp)
                         .clip(RoundedCornerShape(21.dp))
                         .background(glassColors.glassBorder.copy(alpha = 0.25f))
                         .padding(3.dp),
@@ -146,7 +150,8 @@ fun SettingsScreen(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .height(36.dp)
+                                .fillMaxHeight()
+                                .heightIn(min = 36.dp)
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(if (isSelected) AccentSunset else Color.Transparent)
                                 .clickable(
@@ -237,12 +242,10 @@ fun SettingsScreen(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 // Live Status Row
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                // The button sits beside the status when there is room, and moves to its own
+                // line on small screens / large text (never squeezes the text)
+                SideBySideOrStacked(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(end = 8.dp)) {
                         Text(
                             text = "Live wallpaper status",
                             fontSize = 14.sp,
@@ -555,3 +558,39 @@ private fun checkIsLiveWallpaperActive(context: Context): Boolean {
 private fun launchLiveWallpaperPicker(context: Context) {
     WallpaperApplier.launchLiveWallpaperPicker(context)
 }
+
+/**
+ * Places its children on one line (first at the start, the rest at the end) when they fit,
+ * otherwise stacks them, so large text or a narrow screen never squeezes the text.
+ */
+@Composable
+private fun SideBySideOrStacked(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.ui.layout.Layout(content = content, modifier = modifier) { measurables, constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val placeables = measurables.map { it.measure(loose) }
+        val width = constraints.maxWidth
+        val gap = 8.dp.roundToPx()
+        val fits = placeables.sumOf { it.width } <= width
+        if (fits) {
+            val height = placeables.maxOfOrNull { it.height } ?: 0
+            layout(width, height) {
+                var x = 0
+                placeables.forEachIndexed { i, p ->
+                    val px = if (i == placeables.lastIndex && i > 0) width - p.width else x
+                    p.placeRelative(px, (height - p.height) / 2)
+                    x += p.width
+                }
+            }
+        } else {
+            val height = placeables.sumOf { it.height } + gap * (placeables.size - 1).coerceAtLeast(0)
+            layout(width, height) {
+                var y = 0
+                placeables.forEach { p -> p.placeRelative(0, y); y += p.height + gap }
+            }
+        }
+    }
+}
+

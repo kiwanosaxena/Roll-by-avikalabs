@@ -15,11 +15,14 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -399,7 +402,6 @@ fun MainAppContent(
         Scaffold(
             containerColor = Color.Transparent,
             contentColor = glassColors.textPrimary,
-            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 if (currentRoute != NavRoutes.PRIVACY_POLICY && currentRoute != NavRoutes.LICENSES) {
                     RollTopAppBar(
@@ -416,43 +418,49 @@ fun MainAppContent(
                 }
             },
             bottomBar = {
-                // Persistent navigation exposes Picker & The Roll once at least 1 photo exists (§6)
-                val hasAnyPhotos = uiState.totalItemCount > 0
-                val showBottomNav = hasAnyPhotos &&
-                        currentRoute != NavRoutes.SETTINGS &&
-                        currentRoute != NavRoutes.PRIVACY_POLICY &&
-                        currentRoute != NavRoutes.LICENSES
+                // Messages (snackbar) sit in the bottom bar area, so the screen moves up to make
+                // room for them instead of the message covering the Next button.
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SnackbarHost(snackbarHostState)
 
-                AnimatedVisibility(
-                    visible = showBottomNav,
-                    enter = fadeIn(),
-                    exit = fadeOut()
-                ) {
-                    RollBottomNavigation(
-                        currentRoute = currentRoute,
-                        onNavigate = { route ->
-                            if (route == NavRoutes.PICKER) {
-                                val popped = navController.popBackStack(NavRoutes.PICKER, inclusive = false)
-                                if (!popped && currentRoute != NavRoutes.PICKER) {
-                                    navController.navigate(NavRoutes.PICKER) {
-                                        popUpTo(navController.graph.startDestinationId) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+                    // Persistent navigation exposes Picker & The Roll once at least 1 photo exists (§6)
+                    val hasAnyPhotos = uiState.totalItemCount > 0
+                    val showBottomNav = hasAnyPhotos &&
+                            currentRoute != NavRoutes.SETTINGS &&
+                            currentRoute != NavRoutes.PRIVACY_POLICY &&
+                            currentRoute != NavRoutes.LICENSES
+
+                    AnimatedVisibility(
+                        visible = showBottomNav,
+                        enter = fadeIn(),
+                        exit = fadeOut()
+                    ) {
+                        RollBottomNavigation(
+                            currentRoute = currentRoute,
+                            onNavigate = { route ->
+                                if (route == NavRoutes.PICKER) {
+                                    val popped = navController.popBackStack(NavRoutes.PICKER, inclusive = false)
+                                    if (!popped && currentRoute != NavRoutes.PICKER) {
+                                        navController.navigate(NavRoutes.PICKER) {
+                                            popUpTo(navController.graph.startDestinationId) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
-                                }
-                            } else if (route == NavRoutes.THE_ROLL) {
-                                if (currentRoute != NavRoutes.THE_ROLL) {
-                                    navController.navigate(NavRoutes.THE_ROLL) {
-                                        popUpTo(NavRoutes.PICKER) { saveState = true }
-                                        launchSingleTop = true
-                                        restoreState = true
+                                } else if (route == NavRoutes.THE_ROLL) {
+                                    if (currentRoute != NavRoutes.THE_ROLL) {
+                                        navController.navigate(NavRoutes.THE_ROLL) {
+                                            popUpTo(NavRoutes.PICKER) { saveState = true }
+                                            launchSingleTop = true
+                                            restoreState = true
+                                        }
                                     }
+                                } else {
+                                    navController.navigate(route)
                                 }
-                            } else {
-                                navController.navigate(route)
                             }
-                        }
-                    )
+                        )
+                    }
                 }
             },
             modifier = Modifier
@@ -607,7 +615,7 @@ fun RollTopAppBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -687,13 +695,13 @@ fun RollBottomNavigation(
         GlassBox(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
-                .height(56.dp)
+                .heightIn(min = 56.dp)
                 .padding(4.dp),
             shape = RoundedCornerShape(28.dp),
             elevated = true
         ) {
             Row(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 val navItems = listOf(
@@ -709,7 +717,8 @@ fun RollBottomNavigation(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
+                            .fillMaxHeight()
+                            .heightIn(min = 48.dp)
                             .clip(RoundedCornerShape(24.dp))
                             .background(if (isSelected) AccentSunset else Color.Transparent)
                             .clickable(

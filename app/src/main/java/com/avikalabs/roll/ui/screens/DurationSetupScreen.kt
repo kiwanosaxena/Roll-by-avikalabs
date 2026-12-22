@@ -10,13 +10,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -121,7 +124,12 @@ fun DurationSetupScreen(
             if (selectedMode == DurationMode.PER_ITEM) {
                 // Per-image Mode (§7.3.1): Grid of 5:7 Flip Cards
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(2),
+                    columns = if (androidx.compose.ui.platform.LocalConfiguration.current.smallestScreenWidthDp >= 600) {
+                        // Tablets / foldables (smallest side 600dp+, either way round): as many columns as fit, so cards stay a sensible size
+                        GridCells.Adaptive(minSize = 170.dp)
+                    } else {
+                        GridCells.Fixed(2) // phones: two columns at every text size
+                    },
                     contentPadding = PaddingValues(bottom = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -204,7 +212,7 @@ fun DurationSetupScreen(
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth(0.85f)
-                            .height(46.dp)
+                            .heightIn(min = 46.dp)
                             .testTag("btn_apply_to_all")
                             .tutorialTarget("btn_apply_to_all")
                     ) {
@@ -383,13 +391,33 @@ private fun FlipCardItem(
                     )
                 }
 
-                // Compact Dial Control, sized to fit the card: dial + 2 rows of chips (about 78dp)
-                // must fit inside the card on every phone width.
-                val dialSize = minOf(maxWidth - 4.dp, maxHeight - 8.dp - 78.dp).coerceAtLeast(64.dp)
+                // Compact Dial Control, sized to fit the card. The room kept for the time chips
+                // follows the text size: bigger text means taller chips and, on narrow cards,
+                // more rows (the chips reflow 3 / 2 / 1 per row). The dial gets the rest.
+                val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val chipNeedsDp = 3 * 0.62f * 11f * fontScale + 14f
+                val perRow = listOf(3, 2, 1).first { it <= ((maxWidth.value - 4f) / chipNeedsDp).toInt().coerceAtLeast(1) }
+                val chipRows = (6 + perRow - 1) / perRow
+                val chipHeightDp = maxOf(30f, 11f * fontScale * 1.4f + 8f) + 4f
+                val chipBlock = (chipRows * chipHeightDp + (chipRows - 1) * 2f + 12f).dp
+                val dialSize = minOf(maxWidth - 4.dp, maxHeight - 8.dp - chipBlock).coerceAtLeast(64.dp)
+                // Only if even the smallest dial plus the chips can't fit (tiny card, very large
+                // text) does the card scroll inside, so nothing is ever cut off. Otherwise it is
+                // a plain card, centred as before.
+                val needsScroll = 64.dp + chipBlock + 8.dp > maxHeight
+                val cardInnerHeight = maxHeight
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(top = 8.dp),
+                    modifier = if (needsScroll) {
+                        Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .heightIn(min = cardInnerHeight)
+                            .padding(top = 8.dp)
+                    } else {
+                        Modifier
+                            .fillMaxSize()
+                            .padding(top = 8.dp)
+                    },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
@@ -416,12 +444,12 @@ private fun ModeToggle(
     GlassBox(
         modifier = modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 44.dp)
             .padding(3.dp),
         shape = RoundedCornerShape(22.dp)
     ) {
         Row(
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val modes = listOf(
@@ -434,7 +462,8 @@ private fun ModeToggle(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(38.dp)
+                        .fillMaxHeight()
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(19.dp))
                         .background(if (isSelected) AccentSunset else Color.Transparent)
                         .clickable(
